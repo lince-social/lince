@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn send_popup_configure, fn make_popup_handle.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 42, 43, 52, 53,

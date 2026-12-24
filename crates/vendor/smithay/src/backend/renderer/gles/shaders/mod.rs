@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod implicit, const NO_ALPHA, const EXTERNAL, const DEBUG_FLAGS.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 142, 143.

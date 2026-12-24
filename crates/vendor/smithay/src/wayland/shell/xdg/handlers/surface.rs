@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod toplevel, mod popup, struct XdgSurfaceUserData, struct XdgShellSurfaceUserData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 133, 134, 135,

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use store::transfer_replication::{self as replication, Message};
 
 use crate::{Engine, EngineError, sync::WireOp};

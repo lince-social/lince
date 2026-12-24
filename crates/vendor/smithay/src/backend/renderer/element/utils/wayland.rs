@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn select_dmabuf_feedback.
 // BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 

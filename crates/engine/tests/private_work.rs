@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, NaiveDate};
 use engine::private_work::{
     MAX_ESTIMATE_MINUTES, MAX_WORK_BYTES, MAX_WORK_LOGS, MAX_WORK_TIMESTAMP_BYTES, WorkError,

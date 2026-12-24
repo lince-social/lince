@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 async fn hosted(host: &Engine, node: &str, document: &Profile) -> Value {

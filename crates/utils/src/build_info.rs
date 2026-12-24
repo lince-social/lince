@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     env::consts::{ARCH, OS},
     path::PathBuf,

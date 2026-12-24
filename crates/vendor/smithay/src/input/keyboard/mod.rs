@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod keymap_file, mod modifiers_state, mod xkb_config, trait KeyboardTarget.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 204, 238.

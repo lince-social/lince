@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine as _;
 use chacha20poly1305::{

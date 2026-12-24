@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Engine, EngineError, invalid};
 use nucleus::knowledge::{DEPENDENCY_LIMIT, Item, Selection};
 use protein::authority::Operation;

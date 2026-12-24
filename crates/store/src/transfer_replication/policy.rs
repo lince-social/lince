@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use serde_json::Value;
 use sqlx::SqliteConnection;
 

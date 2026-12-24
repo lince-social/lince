@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn quick_zero, fn quick_copy, fn pack_generic_inner_loop, fn pack_generic.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 7, 8, 9, 10, 11, 12,

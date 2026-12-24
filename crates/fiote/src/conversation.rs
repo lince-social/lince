@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};

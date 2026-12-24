@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{OutputId, OutputViewport};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, time::Instant};

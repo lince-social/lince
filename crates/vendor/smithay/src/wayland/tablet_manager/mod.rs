@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MANAGER_VERSION, mod tablet, mod tablet_seat, mod tablet_tool.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 130, 157, 209.

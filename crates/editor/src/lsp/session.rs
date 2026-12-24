@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{collections::BTreeMap, time::Duration};
 
 use serde_json::{Value, json};

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: enum UniformType, struct UniformDesc, struct Uniform, struct UniformName.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 280, 281, 282, 283,

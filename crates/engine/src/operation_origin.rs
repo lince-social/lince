@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::{Cause, CauseKind, NewFact};
 
 struct Origin {

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::{DecimalValue, transfer::loans::Reference};
 use serde::{Deserialize, Serialize};
 

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: type CompositorList, struct DrmOutputManager, enum DrmOutputManagerError, type
 //   DrmOutputManagerResult.
 // BeautifulRust (baseline lines):

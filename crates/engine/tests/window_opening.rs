@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::{Engine, actions::Action};
 use nucleus::window_opening::{Properties, RULE_NAMESPACE, Rule};
 use serde_json::json;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::HashSet;
 
 use base64::Engine as _;

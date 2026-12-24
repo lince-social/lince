@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::serving::{all, approve, counts, fetch, peer, review};
 use super::*;
 use nucleus::{

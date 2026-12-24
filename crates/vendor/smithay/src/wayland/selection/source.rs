@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct SelectionSource, enum SelectionSourceProvider, struct CompositorSelectionProvider.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 82, 86, 90, 94.

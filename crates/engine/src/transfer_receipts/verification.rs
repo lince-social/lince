@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{VerifiedTransferReceipt, invalid, proof_shape_error, withheld};
 use crate::{Engine, EngineError};
 use chrono::{DateTime, Utc};

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod layer, mod window, mod x11, fn output_update.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.

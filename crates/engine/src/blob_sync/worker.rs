@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::network::{Close, Request};
 use super::*;
 use crate::wire::Wire;

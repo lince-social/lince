@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod element, mod error, mod format, mod shaders.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 83.

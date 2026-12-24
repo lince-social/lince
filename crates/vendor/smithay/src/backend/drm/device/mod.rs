@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod atomic, mod fd, mod legacy, struct PlaneClaimInner.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 583.

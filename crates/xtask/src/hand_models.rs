@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{fs, path::Path, time::Duration};
 
 use sha2::{Digest, Sha256};

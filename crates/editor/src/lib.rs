@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod buffer;
 mod diff;
 pub mod explorer;

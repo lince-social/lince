@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct PopupManager, fn find_popup_root_surface, fn get_popup_toplevel_coords, struct
 //   PopupTree.
 // BeautifulRust (baseline lines):

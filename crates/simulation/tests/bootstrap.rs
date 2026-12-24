@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use simulation::{artifacts, fixtures, scenario::Database, world::World};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Assertion, Draft, invalid};
 use crate::{
     Engine, EngineError, actions::ActionOutcome, append::append_one_in_transaction,

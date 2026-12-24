@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct TextInput, struct TextInputHandle, struct TextInputUserData, struct Instance.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 76, 97.

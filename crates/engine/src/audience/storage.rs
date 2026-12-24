@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub(super) async fn load(

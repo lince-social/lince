@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use store::sqlx::Row;
 

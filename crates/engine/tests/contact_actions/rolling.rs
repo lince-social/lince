@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use super::{
     discovery::{discover, question},

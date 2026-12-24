@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct FifoManagerState, struct FifoMarker, struct FifoCachedState, struct
 //   FifoBarrierCachedState.
 // BeautifulRust (baseline lines):

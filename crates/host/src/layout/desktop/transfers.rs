@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

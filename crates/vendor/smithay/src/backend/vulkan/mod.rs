@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod inner, mod phd, mod version, static LIBRARY.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 622, 623.

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 fn context(sequence: u64) -> GestureContext {

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct Inner, struct XdgOutput.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 42, 43, 77, 78.

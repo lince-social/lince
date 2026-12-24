@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError};
 use nucleus::sync::{Activity, Direction, Instance, Outcome, Overview, Pending, Queue, Summary};
 use std::{

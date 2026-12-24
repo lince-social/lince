@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     ops::Range,
     sync::atomic::{AtomicBool, Ordering},

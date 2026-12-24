@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::actions::{ActionOutcome, VerifiedActionAuthorship};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};

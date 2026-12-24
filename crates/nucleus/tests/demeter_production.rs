@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};

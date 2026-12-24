@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{ffi::OsString, fs, io, path::Path};
 
 use crate::Result;

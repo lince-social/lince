@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use iroh::{EndpointAddr, EndpointId};
 
 use super::{

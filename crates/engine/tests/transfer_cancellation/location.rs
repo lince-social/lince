@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::location::{Command, Settings, SourceKind};
 use std::sync::Arc;
 

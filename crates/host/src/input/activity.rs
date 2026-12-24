@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},

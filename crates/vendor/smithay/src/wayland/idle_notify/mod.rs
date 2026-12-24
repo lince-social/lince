@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: trait IdleNotifierHandler, struct IdleNotificationUserData, struct IdleNotifierState,
 //   macro delegate_idle_notify.
 // BeautifulRust (baseline lines):

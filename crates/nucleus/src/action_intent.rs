@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use serde::{Deserialize, Serialize};
 
 const ACTION_DOMAIN: &str = "lince.action-intent.v1";

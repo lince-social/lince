@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MANAGER_VERSION, mod virtual_keyboard_handle, struct VirtualKeyboardManagerState,
 //   struct VirtualKeyboardManagerGlobalData.
 // BeautifulRust (baseline lines):

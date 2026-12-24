@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::HashMap;
 
 use iroh::{EndpointAddr, EndpointId, endpoint::Connection};

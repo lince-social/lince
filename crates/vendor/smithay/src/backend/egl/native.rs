@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: macro egl_platform, struct EGLPlatform, trait EGLNativeDisplay, struct X11DefaultDisplay.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 377, 400.

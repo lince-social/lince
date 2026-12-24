@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod artifacts;
 pub mod assumptions;
 pub mod campaign;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use engine::wire::ALPN_SOCIAL;
 use nucleus::social::PublicRequest;

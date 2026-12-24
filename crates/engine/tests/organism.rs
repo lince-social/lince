@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::Utc;
 use engine::Engine;
 use nucleus::karma::{Cadence, Consequence};

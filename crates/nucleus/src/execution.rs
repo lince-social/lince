@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     cell::RefCell,
     future::{Future, poll_fn},

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use super::{self as model, FieldKind};
 use serde_json::{Value, json};

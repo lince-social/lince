@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod handlers, struct SinglePixelBufferState, struct SinglePixelBufferUserData, enum
 //   BufferAccessError.
 // BeautifulRust (baseline lines):

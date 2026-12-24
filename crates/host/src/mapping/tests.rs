@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 fn output(physical: [u32; 2], rotation: QuarterTurn, scale: f64) -> OutputViewport {

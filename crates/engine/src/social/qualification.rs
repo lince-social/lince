@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use std::{sync::Arc, time::Duration};
 use store::sqlx::Connection;

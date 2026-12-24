@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct State, struct LegacyDrmSurface, mod test.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 76.

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[macro_export]
 macro_rules! fetch_all {
     ($model:ty, $session:expr) => {

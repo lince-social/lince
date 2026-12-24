@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use serde::Serialize;
 
 use crate::{Engine, EngineError};

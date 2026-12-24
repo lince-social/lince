@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::Action;
 use nucleus::simulation::{Comparison, Evaluation, Predicate, Quantity};
 use serde_json::json;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{io::Cursor, path::Path, time::Instant};
 
 fn wav(samples: &[f32], rate: u32) -> Result<Vec<u8>, String> {

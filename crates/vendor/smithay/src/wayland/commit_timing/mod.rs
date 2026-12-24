@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct CommitTimingManagerState, struct CommitTimerMarker, struct Timestamp, type
 //   CommitTimerStateUserData.
 // BeautifulRust (baseline lines):

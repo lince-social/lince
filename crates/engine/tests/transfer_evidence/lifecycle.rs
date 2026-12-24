@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 async fn setup() -> PublicationFixture {

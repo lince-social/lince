@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod device, mod source, trait DataControlHandler, struct DataControlState.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 102, 218.

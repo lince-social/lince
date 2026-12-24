@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 const NAMESPACE: &str = "lince.social.servers";

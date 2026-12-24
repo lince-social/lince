@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const LOCK_SURFACE_ROLE, struct SessionLockState.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 66, 89, 99, 176.

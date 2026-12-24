@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::plugins::{DocumentFormat, ExportDocument, ExportSnapshot, SnapshotSource};
 use std::path::{Component, Path, PathBuf};

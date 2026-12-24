@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::Engine;
 use engine::actions::Action;
 use engine::trust::Signer;

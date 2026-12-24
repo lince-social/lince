@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![allow(
     dead_code,
     reason = "Integration binaries share these helpers and each selects a subset"

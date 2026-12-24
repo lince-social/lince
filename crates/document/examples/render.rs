@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{env::args, path::Path, time::Instant};
 
 use lince_document::Reader;

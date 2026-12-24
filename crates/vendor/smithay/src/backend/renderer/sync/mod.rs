@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod egl, struct Interrupted, trait Fence, struct SyncPoint.
 // BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 

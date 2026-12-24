@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use cell::{ClientMessage, ServerMessage};

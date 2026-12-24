@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use ropey::Rope;
 
 use crate::Edit;

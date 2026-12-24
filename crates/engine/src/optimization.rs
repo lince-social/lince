@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{
     Engine, EngineError, actions::ActionOutcome, record_creation::Draft,
     record_policy::ScalarChange,

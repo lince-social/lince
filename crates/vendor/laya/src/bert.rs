@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const DTYPE, enum HiddenAct, struct HiddenActLayer, enum PositionEmbeddingType.
 // BeautifulRust (baseline lines):
 // - [Clippy: clippy::needless_pass_by_value] Borrow eligible inputs after checking caller and

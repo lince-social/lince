@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use nucleus::sand_package::{self as model, Identity, Kind, License, Manifest, Package};

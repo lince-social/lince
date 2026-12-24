@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn main.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Check expect invariants and diagnostic context. Sites expect (39, 46, 51,

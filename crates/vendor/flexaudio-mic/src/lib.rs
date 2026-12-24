@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod windows_keeper, const FALLBACK_FORMAT, fn cpal_default_host, struct CpalMicBackend.
 // BeautifulRust (baseline lines):
 // - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.

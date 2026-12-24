@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![forbid(unsafe_code)]
 
 use std::sync::{Arc, OnceLock};

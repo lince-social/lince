@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::{MAX_PRIVATE_FRAME_BYTES, PublicRequest};
 use serde_json::{Value, json};

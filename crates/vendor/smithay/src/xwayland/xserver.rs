@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct XWayland, enum XWaylandEvent, struct Instance, struct XWaylandClientData.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 167, 192, 242.

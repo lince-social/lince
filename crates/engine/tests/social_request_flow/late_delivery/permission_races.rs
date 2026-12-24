@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use engine::{roster::ROOT_KEY_ID, trust::Signer};
 use nucleus::social::requests::PARTICIPANTS_NAMESPACE;

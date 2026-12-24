@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::RecordKind;
 use store::{Store, records::NewRecord, sync_ops};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::{Fact, transfer::AgreementGuard};
 use serde::{Deserialize, Serialize};

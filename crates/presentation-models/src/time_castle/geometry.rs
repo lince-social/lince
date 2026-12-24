@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Settings, TimeRange};
 
 pub struct Geometry {

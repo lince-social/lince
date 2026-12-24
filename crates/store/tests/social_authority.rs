@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::social::{Delegation, PostState, Profile, ProfileFields, RootSuccession};
 use store::{Store, social};
 

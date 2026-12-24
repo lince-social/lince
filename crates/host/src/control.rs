@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use serde::{Deserialize, Serialize};
 
 pub const ARGUMENT_LIMIT: usize = 16 * 1024;

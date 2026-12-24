@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use cell::fiote::laboratory::{HELLO, Options, Preparation, Report};
 use std::io::{self, Write};
 

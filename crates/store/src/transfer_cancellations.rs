@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::{DecimalValue, Fact};
 use serde::{Deserialize, Serialize};

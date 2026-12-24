@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod handlers, mod types, const LAYER_SURFACE_ROLE, type LayerSurfaceData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 142, 257, 262,

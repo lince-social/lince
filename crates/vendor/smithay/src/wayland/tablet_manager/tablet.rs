@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct TabletDescriptor, struct Tablet, struct TabletHandle, struct TabletUserData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 70, 75.

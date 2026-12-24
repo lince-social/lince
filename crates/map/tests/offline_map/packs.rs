@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{path::Path, time::Duration};
 
 use lince_map::pack::{self, Format, InstallProgress, Manifest};

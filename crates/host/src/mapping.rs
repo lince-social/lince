@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{OutputId, OutputViewport, Rectangle, raster::RasterMapping};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

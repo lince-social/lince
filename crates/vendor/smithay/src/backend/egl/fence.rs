@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct InnerEGLFence, struct EGLFence.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 17, 18.

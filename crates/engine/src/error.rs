@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::fmt;
 
 #[derive(Debug)]

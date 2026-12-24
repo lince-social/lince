@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct XdgOutputUserData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 79, 80, 100, 186.

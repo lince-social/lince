@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[test]
 fn scripts_and_declarations_format_without_execution() {
     let source = "dir = \"missing\"\nlet amount = 0.1 + 0.2\nprint(amount == 0.3 and true)\nTask (@task: -1) {\nprint(quantity(@secret)) stays prose.\n}\n";

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct PopupHandle, struct PopupSurface, struct PopupParent, struct
 //   InputMethodPopupSurfaceUserData.
 // BeautifulRust (baseline lines):

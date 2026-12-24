@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub use fiote::speech::evaluation::words;
 
 #[cfg(test)]

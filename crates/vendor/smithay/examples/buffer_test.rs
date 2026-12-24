@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct Cli, enum Subcommands, struct TestArgs, enum AllocatorType.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 130, 142, 221, 224,

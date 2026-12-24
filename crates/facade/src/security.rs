@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::auth::Failure;
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 

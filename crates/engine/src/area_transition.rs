@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, actions::ActionOutcome, error::EngineError};
 use chrono::{DateTime, Utc};
 use nucleus::{Cause, DecimalValue, NewFact};

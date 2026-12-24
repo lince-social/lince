@@ -1,5 +1,3 @@
-// non-lean-yet
-
 fn main() -> Result<(), String> {
     let destination = std::env::args_os()
         .nth(1)

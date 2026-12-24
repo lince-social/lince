@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod backend, mod desktop, mod input, mod output.
 // BeautifulRust (baseline lines):
 // - [review: allow_attributes_without_reason] Check MSRV and give intentional suppressions a

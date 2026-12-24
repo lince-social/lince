@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const VERTEX_SHADER, const FRAGMENT_SHADER, const VERTEX_SHADER_SOLID, const
 //   FRAGMENT_SHADER_SOLID.
 // BeautifulRust (baseline lines):

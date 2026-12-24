@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{cell::RefCell, collections::BTreeMap, future::Future, sync::Arc};
 
 use nucleus::DecimalValue;

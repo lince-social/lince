@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::super::{
     Action, ActionOutcome, ControlFlow, DateTime, DispatchOutcome, Engine, EngineError, KarmaKind,
     Utc, apply_candidate_review, apply_program_mutation, invalid_dispatch,

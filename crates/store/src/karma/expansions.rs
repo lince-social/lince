@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::num::NonZeroU32;
 
 use chrono::{DateTime, TimeZone, Utc};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{MDNS_SERVICE_NAME, Nearby, node_fingerprint};
 use iroh::EndpointId;
 use iroh::address_lookup::{AddressLookup, EndpointData, Error, Item};

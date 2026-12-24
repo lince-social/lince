@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Page {
     pub slug: &'static str,

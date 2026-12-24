@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{io::Read, path::Path};
 
 use super::*;

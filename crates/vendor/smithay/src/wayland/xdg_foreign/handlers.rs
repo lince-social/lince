@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn invalidate_all_relationships, fn invalidate_relationship_for.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 66, 202, 217,

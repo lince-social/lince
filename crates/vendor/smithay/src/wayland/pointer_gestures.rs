@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MANAGER_VERSION, struct WpPointerGesturePointerHandle, struct
 //   PointerGestureUserData, struct PointerGesturesState.
 // BeautifulRust (baseline lines):

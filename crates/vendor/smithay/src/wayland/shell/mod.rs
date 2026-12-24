@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod kde, mod wlr_layer, mod xdg, enum PingError.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 61, 62, 72.

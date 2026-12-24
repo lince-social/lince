@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::transfer::{
     public_history::Terms,

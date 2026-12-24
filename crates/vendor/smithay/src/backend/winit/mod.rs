@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod input, fn init, fn init_from_attributes, fn init_from_attributes_with_gl_attr.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 127, 139, 147, 162,

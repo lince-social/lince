@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::karma::Consequence;
 use serde_json::{Value, json};

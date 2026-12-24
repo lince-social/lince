@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const DEFAULT_MIN_TILE_SIDE, const MAX_DAMAGE_TO_DAMAGE_BBOX_RATIO, const
 //   TILE_DAMAGE_GAP_FRACTION, struct DamageShaper.
 // BeautifulRust (baseline lines):

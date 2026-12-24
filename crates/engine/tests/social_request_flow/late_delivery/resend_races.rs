@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::requests::{DELIVERY_NAMESPACE, PARTICIPANTS_NAMESPACE};
 use serde_json::json;

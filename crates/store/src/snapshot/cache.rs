@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::CanonicalHash;
 use sqlx::{Connection, SqliteConnection};
 use tokio::sync::Mutex;

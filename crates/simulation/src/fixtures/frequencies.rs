@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::BTreeMap;
 
 use crate::scenario::{Check, Event, Input, Invocation, Scenario};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use store::Store;
 
 const PERMS: &[(&str, &str)] = &[

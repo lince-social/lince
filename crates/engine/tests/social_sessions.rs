@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use vodozemac::olm::{Account, AccountPickle, OlmMessage, Session, SessionConfig, SessionPickle};
 
 #[tokio::test]

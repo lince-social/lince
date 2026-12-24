@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct TabletSeat, trait TabletSeatHandler, struct TabletSeatHandle, struct
 //   TabletSeatUserData.
 // BeautifulRust (baseline lines):

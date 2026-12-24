@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{
     ALPN_SYNC, Connection, DIAL_TIMEOUT, EndpointAddr, EndpointId, Wire, WireRequest, WireResponse,
 };

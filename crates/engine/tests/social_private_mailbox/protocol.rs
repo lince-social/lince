@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use engine::wire::{ALPN_SOCIAL, Reach, Wire};
 use std::{sync::Arc, time::Duration};

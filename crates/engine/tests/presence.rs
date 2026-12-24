@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use engine::{Engine, actions::Action, presence::Cursor, trust::Signer};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError, actions::ActionOutcome};
 use nucleus::sand_package::{self as model, Command, Identity, Manifest, Package, Query, Response};
 

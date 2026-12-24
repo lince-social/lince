@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::visibility::{
     Condition, Data, Policy,

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: static SERIAL_COUNTER, struct Serial, struct SerialCounter, mod tests.
 // BeautifulRust (baseline lines):
 // - [review: allow_attributes_without_reason] Check MSRV and give intentional suppressions a

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use engine::{
     roster::{CellEntry, ROOT_KEY_ID, full_capabilities},

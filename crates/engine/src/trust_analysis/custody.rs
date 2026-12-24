@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::serving::{PeerAuthority, authority_stamp};
 use super::*;
 use crate::actions::{ActionOutcome, VerifiedActionAuthorship};

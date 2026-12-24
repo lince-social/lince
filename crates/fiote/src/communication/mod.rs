@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod acp;
 pub mod adapters;
 pub mod auth;

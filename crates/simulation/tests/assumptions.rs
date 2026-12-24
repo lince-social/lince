@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::Action;
 use nucleus::simulation::{
     CheckDefinition, CheckOptions, Comparison, Evaluation, FailureMode, Predicate, Quantity,

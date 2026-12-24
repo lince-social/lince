@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{CellRuntime, ClientMessage, ServerMessage};
 
 struct LoginTask(tokio::task::JoinHandle<()>);

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     hash::{Hash, Hasher},
     sync::Arc,

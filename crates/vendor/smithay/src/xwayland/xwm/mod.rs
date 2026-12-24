@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod settings, mod surface, const INCR_CHUNK_SIZE, mod atoms.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 631, 746, 910,

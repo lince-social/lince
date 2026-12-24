@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct Config, enum ClassifierPooling, struct ClassifierConfig, struct RotaryEmbedding.
 // BeautifulRust (baseline lines):
 // - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.

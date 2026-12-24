@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{CanonicalHash, EngineError, Resolution, invalid};
 use nucleus::transfer::receipt::Bundle;
 use serde_json::{Value, json};

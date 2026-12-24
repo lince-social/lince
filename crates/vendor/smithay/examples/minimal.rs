@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct App, fn main, fn run_winit, fn send_frames_surface_tree.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 194.

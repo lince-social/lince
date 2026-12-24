@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::requests::{BLOCK_NAMESPACE, SESSION_AUTHORITY_NAMESPACE};
 

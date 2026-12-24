@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::knowledge::{Archive, CACHE_LIMIT, DEPENDENCY_LIMIT, ITEM_LIMIT, Item};
 use sqlx::{Row, SqliteConnection, SqlitePool};
 

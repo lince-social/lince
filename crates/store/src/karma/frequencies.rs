@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, TimeZone, Utc};

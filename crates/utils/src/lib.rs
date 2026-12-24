@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod auth;
 pub mod build_info;
 pub mod config;

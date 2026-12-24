@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;

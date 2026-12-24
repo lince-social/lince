@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct MemoryBuffer, struct MemoryRenderBufferInner, struct MemoryRenderBuffer, struct
 //   RenderContext.
 // BeautifulRust (baseline lines):

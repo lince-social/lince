@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::Engine;
 use engine::sync::{Materialise, OpBatch, WireOp};
 use engine::trust::Signer;

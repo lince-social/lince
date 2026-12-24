@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct GlowRenderer, struct GlowFrame.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 132, 162.

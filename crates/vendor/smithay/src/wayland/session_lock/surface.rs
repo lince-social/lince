@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct ExtLockSurfaceUserData, struct LockSurfaceAttributes, struct LockSurface, struct
 //   LockSurfaceState.
 // BeautifulRust (baseline lines):

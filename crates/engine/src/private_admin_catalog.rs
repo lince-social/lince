@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::fmt;
 use std::net::SocketAddr;
 use std::str::FromStr;

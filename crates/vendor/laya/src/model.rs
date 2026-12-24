@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const LN_EPS, const HEAD_DIM, const MASK_FILL, struct HeadLayer.
 // BeautifulRust (baseline lines):
 // - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.

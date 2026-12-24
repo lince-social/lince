@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct App, fn main, struct ClientState.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.

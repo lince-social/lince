@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     io::{Cursor, Read, Write},
     time::Instant,

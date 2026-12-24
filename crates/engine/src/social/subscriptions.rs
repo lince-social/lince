@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use chrono::Timelike;
 use nucleus::social::subscriptions::Subscription;

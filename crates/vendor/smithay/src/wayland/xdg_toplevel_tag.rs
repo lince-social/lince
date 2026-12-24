@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct XdgToplevelTagSurfaceData, trait XdgToplevelTagHandler, struct
 //   XdgToplevelTagManager, macro delegate_xdg_toplevel_tag.
 // BeautifulRust (baseline lines):

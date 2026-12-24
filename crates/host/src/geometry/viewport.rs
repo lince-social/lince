@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{OutputId, Rectangle, from_fn};
 use crate::{mapping, raster};
 

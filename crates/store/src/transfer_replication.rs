@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use nucleus::{Cause, CauseKind, Fact, NewFact};

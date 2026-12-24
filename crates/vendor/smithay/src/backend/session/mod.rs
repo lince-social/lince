@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: trait Session, enum Event, trait AsErrno, mod libseat.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.

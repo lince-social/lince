@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{io, path::PathBuf};
 
 use fiote::config::{Secret, Settings};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::CellRuntime;
 use std::{io, sync::Arc};
 

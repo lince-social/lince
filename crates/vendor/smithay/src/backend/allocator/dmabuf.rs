@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MAX_PLANES, struct DmabufInternal, struct Plane, struct Dmabuf.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 440, 441.

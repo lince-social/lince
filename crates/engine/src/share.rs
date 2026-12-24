@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError};
 use std::collections::HashSet;
 

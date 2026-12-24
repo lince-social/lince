@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{MAX_PAYLOAD, Metadata, Publisher, Snapshot, invalid};
 use crate::{Engine, EngineError, ailuros};
 use serde_json::{Value, json};

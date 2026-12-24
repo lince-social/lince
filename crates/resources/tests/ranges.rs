@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     io::{Read, Seek, SeekFrom, Write},
     net::TcpListener,

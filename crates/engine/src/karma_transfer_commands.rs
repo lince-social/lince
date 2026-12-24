@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use chrono::{DateTime, Utc};
 use store::karma_commands;

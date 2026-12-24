@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::vocabulary::TranslationPackage;
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;

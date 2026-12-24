@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Datelike, Duration, TimeZone, Utc};
 use lince_karma::{Cadence, CadenceError, CadenceStep, CivilWeekday, InvalidDay, WeekdaySet};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::roster::{CellEntry, ROOT_KEY_ID, full_capabilities};
 use engine::trust::Signer;
 use nucleus::karma::{ReferenceKind, TypedUid};

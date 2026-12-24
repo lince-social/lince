@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod scene_edits;
 
 use crate::{Engine, EngineError, actions::ActionOutcome};

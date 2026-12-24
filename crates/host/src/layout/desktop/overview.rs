@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::Rectangle;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};

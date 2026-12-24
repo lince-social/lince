@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{cell::OnceCell, collections::HashMap, iter::Peekable, slice};
 
 use nucleus::transfer::{TransferDependencyScope, TransferRevisionDependency as Dependency};

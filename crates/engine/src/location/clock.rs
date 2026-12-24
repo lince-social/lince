@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     ops::{Add, Sub},
     time::Duration,

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod device, mod dnd_grab, mod server_dnd_grab, mod source.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 214, 401, 408.

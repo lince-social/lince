@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},

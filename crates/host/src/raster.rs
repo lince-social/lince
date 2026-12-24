@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::Rectangle;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

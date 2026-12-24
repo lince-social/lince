@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use x11rb::{
     connection::Connection,
     protocol::{

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::process::Command;
 
 fn command(config: &std::path::Path) -> Command {

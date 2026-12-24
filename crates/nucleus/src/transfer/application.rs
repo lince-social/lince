@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{
     DecimalValue, NucleusError,
     expr::{BinOp, Expr, UnOp},

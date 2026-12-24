@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use engine::signal_streams::Metadata;
 use engine::{actions::Action, signal_endpoints::Request};

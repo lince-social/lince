@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Distribution, Reading};
 use serde::Serialize;
 use std::collections::BTreeMap;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod meal;
 pub mod production;
 mod reference;

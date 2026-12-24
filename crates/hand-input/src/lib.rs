@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::path::Path;
 
 use image::RgbImage;

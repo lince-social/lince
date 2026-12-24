@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct EGLDevice, fn device_extensions.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 18.

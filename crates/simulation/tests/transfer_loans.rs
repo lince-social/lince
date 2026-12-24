@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::simulation::{Observation, ReplayStatus, Verdict};
 
 #[test]

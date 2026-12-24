@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::sync::Arc;
 
 use fiote::{

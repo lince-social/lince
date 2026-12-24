@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[tokio::test]
 async fn evidence_cache_tracks_every_committed_connection_and_schema_change() {
     let directory = tempfile::tempdir().unwrap();

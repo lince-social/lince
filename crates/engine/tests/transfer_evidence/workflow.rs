@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::super::ordinary_delivery::exchange;
 use super::*;
 

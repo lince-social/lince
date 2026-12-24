@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use std::{path::Path, process::Stdio, time::Duration};
 

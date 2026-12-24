@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: type OldState, struct PropMapping, struct AtomicDrmDevice, fn add_props.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 121.

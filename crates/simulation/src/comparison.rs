@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{collections::BTreeMap, path::Path};
 
 use serde::{Deserialize, Serialize};

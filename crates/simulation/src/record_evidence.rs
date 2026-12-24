@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use nucleus::simulation::{Cause, Event, Observation, RecordedSchedule};

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct FractionalScaleManagerState, trait FractionalScaleHandler, type
 //   FractionalScaleStateUserData, struct FractionalScaleState.
 // BeautifulRust (baseline lines):

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::trust_analysis::discovery::{self as contract, Header, Page, Request};
 

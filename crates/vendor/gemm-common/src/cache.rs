@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct CacheInfo, struct KernelParams, trait DivCeil, fn has_amx_impl.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Check whether explicit panics can be reached by ordinary failure. Sites

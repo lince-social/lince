@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 async fn set_directory(host: &Host, record: &str, directory: &Path) -> Status {

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod offers;
 
 use std::collections::HashSet;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::published_events::{action, document, import, request, reviewed};
 use super::*;
 #[path = "workflow.rs"]

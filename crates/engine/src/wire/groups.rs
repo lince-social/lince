@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{ALPN_THREAD, EndpointAddr, Wire, WireRequest, WireResponse};
 use crate::EngineError;
 

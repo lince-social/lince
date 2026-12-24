@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Diagnostic, diagnostic, grammar::grammar as ast};
 
 pub fn parse(source: &str) -> Result<ast::Expression, Diagnostic> {

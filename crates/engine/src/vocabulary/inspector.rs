@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError};
 use serde_json::{Value, json};
 use store::sqlx::{Row, Sqlite, Transaction};

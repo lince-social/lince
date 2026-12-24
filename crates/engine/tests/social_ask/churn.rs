@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::ask::Reply;
 use std::time::{Duration, Instant};

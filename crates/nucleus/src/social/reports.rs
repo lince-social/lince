@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub const MAX_REPORT_BYTES: usize = 16 * 1024;

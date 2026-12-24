@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct TabletTool, struct TabletToolHandle, struct CursorOwner, struct TabletToolUserData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 67, 290, 298,

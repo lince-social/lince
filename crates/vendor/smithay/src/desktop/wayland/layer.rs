@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct LayerMap, fn layer_map_for_output, enum LayerError, struct LayerState.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 91.

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::EngineError;
 use iroh::RelayUrl;
 use serde_json::Value;

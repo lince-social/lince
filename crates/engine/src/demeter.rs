@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod catalog;
 mod persistence;
 mod shopping;

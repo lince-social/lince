@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use axum::http::StatusCode;
 use engine::actions::Action;
 use serde_json::{Value, json};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(feature = "publication")]
 
 use std::{collections::BTreeMap, fs, path::PathBuf};

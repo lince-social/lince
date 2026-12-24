@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[test]
 #[ignore = "Resenha DST: needs three Cells with separate stores"]
 fn a_designated_rule_acts_exactly_once_across_three_cells() {

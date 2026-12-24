@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::model::Unit;
 use nucleus::karma::{CadenceStep, CivilWeekday};
 

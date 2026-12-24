@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MANAGER_VERSION, struct WpRelativePointerHandle, struct RelativePointerUserData,
 //   struct RelativePointerManagerState.
 // BeautifulRust (baseline lines):

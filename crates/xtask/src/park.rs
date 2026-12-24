@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::ffi::OsString;
 
 use super::{Result, cargo_command, checked};

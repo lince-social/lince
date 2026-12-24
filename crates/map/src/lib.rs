@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod diagnostics;
 pub mod geometry;
 pub mod navigation;

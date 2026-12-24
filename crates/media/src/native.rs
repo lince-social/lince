@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod capture;
 mod codec;
 mod ice;

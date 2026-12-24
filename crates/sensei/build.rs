@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[path = "src/rules/mod.rs"]
 #[allow(
     dead_code,

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod no_comments;
 
 use std::path::Path;

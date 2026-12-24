@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Library, RangeReader, Resource, Result, SourceServer, address};
 
 pub struct MediaInput {

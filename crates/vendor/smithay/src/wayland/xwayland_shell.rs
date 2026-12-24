@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const XWAYLAND_SHELL_ROLE, const VERSION, struct XWaylandShellState, struct
 //   XWaylandSurfaceUserData.
 // BeautifulRust (baseline lines):

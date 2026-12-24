@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use chrono::{DateTime, Utc};
 use protein::authority::{MutationTarget, Operation, Property};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub(super) fn validate_settings(settings: &ServiceSettings) -> Result<(), EngineError> {

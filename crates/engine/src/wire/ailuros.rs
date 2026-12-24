@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::Wire;
 use crate::{
     Engine, EngineError,

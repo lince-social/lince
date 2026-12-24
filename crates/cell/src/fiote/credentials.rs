@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::Secret;
 pub use fiote::credentials::{Store, slot};
 use std::sync::Arc;

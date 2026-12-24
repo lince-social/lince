@@ -77,7 +77,6 @@
 // LINEBENDER LINT SET - lib.rs - v4
 // See https://linebender.org/wiki/canonical-lints/
 // These lints shouldn't apply to examples or tests.
-// non-lean-yet
 // Scope: mod analysis, mod bidi, mod break_overrides, mod builder.
 // BeautifulRust (baseline lines):
 // - [review: §9 Modules] Check the intended public API and re-export individual items where

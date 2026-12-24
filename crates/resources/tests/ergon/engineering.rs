@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub(crate) mod materials;
 pub(crate) mod mechanical;
 pub(crate) mod metallurgy;

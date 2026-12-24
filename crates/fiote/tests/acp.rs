@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(feature = "test-agent")]
 
 use fiote::{

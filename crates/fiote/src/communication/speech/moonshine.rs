@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{path::Path, sync::atomic::AtomicBool};
 
 use candle_core::{D, DType, Device, IndexOp, Result, Tensor};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, TimeZone, Utc};
 use nucleus::karma::{CanonicalHash, KarmaOccurrenceEnvelope, TimestampMs, canonical_json_bytes};
 use serde::Serialize;

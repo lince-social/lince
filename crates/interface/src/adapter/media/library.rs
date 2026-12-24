@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lince_media_components::dsp::Effects;
 use std::path::{Path, PathBuf};
 

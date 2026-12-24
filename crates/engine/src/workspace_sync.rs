@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod adapters;
 mod document;
 mod edit;

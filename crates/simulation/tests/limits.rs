@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use simulation::{artifacts, fixtures, limits, proposal::Record};
 
 #[tokio::test]

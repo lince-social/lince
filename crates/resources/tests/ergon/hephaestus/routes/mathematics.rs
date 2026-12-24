@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub(super) const ROUTES: &[&[&str]] = &[
     &[
         "math-core",

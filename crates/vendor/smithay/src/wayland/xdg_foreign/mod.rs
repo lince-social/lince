@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod handlers, trait XdgForeignHandler, struct XdgForeignHandle, struct
 //   XdgExportedUserData.
 // BeautifulRust (baseline lines):

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::ptr::NonNull;
 
 use rav1d::{

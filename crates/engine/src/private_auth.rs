@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::fmt;
 use std::future::{Future, ready};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{io::Write, path::Path};
 
 use crate::{artifacts, fixtures, publication, scenario::Scenario};

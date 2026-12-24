@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{net::SocketAddr, sync::Arc};
 
 use iroh::{EndpointAddr, EndpointId, endpoint::Connection};

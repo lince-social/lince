@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 #[path = "contact_actions/claims.rs"]

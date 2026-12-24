@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::{
     expr::{Expr, HAS_ASSERTION, MapResolver},
     karma::Condition,

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{env, path::PathBuf, process::Command};
 
 #[test]

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{cell::RefCell, path::Path};
 
 type Hook = Box<dyn Fn(&Path, &str) -> crate::Result<()>>;

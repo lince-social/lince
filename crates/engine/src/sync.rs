@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::{Cause, CauseKind, Fact, NewFact};
 use serde::{Deserialize, Serialize};
 use store::sync_ops::{self, OpKind, OpRow};

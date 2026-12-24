@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod handlers, mod xdg, struct OutputManagerState, struct WlOutputData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 141, 156, 158,

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::DecimalValue;
 use nucleus::trust_analysis::{Identity, commands::Command, query::Query};

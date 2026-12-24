@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod files;
 mod network;
 #[cfg(test)]

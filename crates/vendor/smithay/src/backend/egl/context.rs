@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct EGLContext, enum ContextPriority, struct GlAttributes, enum GlProfile.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 84.

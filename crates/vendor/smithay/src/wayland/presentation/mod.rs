@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const EVT_PRESENTED_VARIABLE_SINCE, struct PresentationState, struct
 //   PresentationFeedbackState, struct PresentationFeedbackCallback.
 // BeautifulRust (baseline lines):

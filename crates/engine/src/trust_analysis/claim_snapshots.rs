@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::claims::claim_invalid;
 use super::*;
 use crate::actions::ActionOutcome;

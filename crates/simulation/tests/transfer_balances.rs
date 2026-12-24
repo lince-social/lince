@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::{Action, TransferReservePoint};
 use nucleus::simulation::{Predicate, ReplayStatus, Verdict};
 use simulation::assumptions::{Direction, TransferAssumption, TransferSource};

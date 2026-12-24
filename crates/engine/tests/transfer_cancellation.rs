@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 #[path = "transfer_cancellation/location.rs"]

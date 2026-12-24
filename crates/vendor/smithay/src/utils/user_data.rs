@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn current_thread_id, struct UserData, enum UserDataInner, struct UserDataMap.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 35, 36.

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod dispatch, struct ContentTypeSurfaceCachedState, struct ContentTypeSurfaceData, struct
 //   ContentTypeUserData.
 // BeautifulRust (baseline lines):

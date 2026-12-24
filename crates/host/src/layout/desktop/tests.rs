@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub(super) fn id(value: u8) -> PlacementId {

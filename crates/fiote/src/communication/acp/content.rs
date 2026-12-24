@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::message::MessagePart;
 
 use super::*;

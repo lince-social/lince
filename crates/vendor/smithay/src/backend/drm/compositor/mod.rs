@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod elements, mod frame_result, enum ScanoutBuffer, enum DrmFramebuffer.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 3328, 3355, 4285.

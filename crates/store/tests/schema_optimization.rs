@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use store::Store;
 
 #[tokio::test]

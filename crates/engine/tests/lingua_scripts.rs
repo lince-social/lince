@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[tokio::test]
 async fn importing_a_script_rejects_the_file_before_importing_its_records() {
     let engine = engine::Engine::open_memory().await.unwrap();

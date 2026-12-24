@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct TextureBuffer, struct TextureRenderBuffer, struct RenderContext, struct
 //   TextureRenderElement.
 // BeautifulRust (baseline lines):

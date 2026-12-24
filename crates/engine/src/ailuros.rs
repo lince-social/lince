@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError, signal_endpoints, signal_streams::invalid};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};

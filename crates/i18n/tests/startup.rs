@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lince_i18n::{Language, Token, catalog, initialize, native_text};
 
 #[test]

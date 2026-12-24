@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::BTreeMap;
 
 use engine::karma_timezone::load_time_zone_artifact;

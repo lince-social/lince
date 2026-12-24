@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use engine::{roster::cell_key_id, trust::Signer};
 use sha2::{Digest, Sha256};

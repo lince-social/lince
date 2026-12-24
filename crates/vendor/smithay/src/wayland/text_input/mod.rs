@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MANAGER_VERSION, mod text_input_handle, trait TextInputSeat, struct
 //   TextInputManagerState.
 // BeautifulRust (baseline lines):

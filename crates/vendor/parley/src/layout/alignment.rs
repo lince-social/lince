@@ -1,7 +1,6 @@
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// non-lean-yet
 // Scope: enum Alignment, struct AlignmentOptions, fn align, fn unjustify.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 165, 167, 172.

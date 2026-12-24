@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::profile::validate_profile;
 use super::*;
 use nucleus::social::requests::*;

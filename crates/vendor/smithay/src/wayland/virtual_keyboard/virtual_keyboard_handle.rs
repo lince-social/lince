@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct VirtualKeyboard, struct VirtualKeyboardState, struct VirtualKeyboardHandle, struct
 //   VirtualKeyboardUserData.
 // BeautifulRust (baseline lines):

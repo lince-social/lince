@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct SurfaceUserData, struct RegionUserData, struct SubsurfaceUserData, struct
 //   SubsurfaceCachedState.
 // BeautifulRust (baseline lines):

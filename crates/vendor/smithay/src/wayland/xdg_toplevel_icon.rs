@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: trait XdgToplevelIconHandler, struct ToplevelIconCachedState, struct IconData, struct
 //   XdgToplevelIconUserData.
 // BeautifulRust (baseline lines):

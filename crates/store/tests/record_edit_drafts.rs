@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use store::record_edit_drafts::{self as drafts, PendingRequest, Write};
 
 fn initial(uid: &str) -> Write {

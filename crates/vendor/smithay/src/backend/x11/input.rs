@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct X11Input, struct X11VirtualDevice, struct X11KeyboardInputEvent, struct
 //   X11MouseWheelEvent.
 // BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.

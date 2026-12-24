@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 fn run(transport: bool) {

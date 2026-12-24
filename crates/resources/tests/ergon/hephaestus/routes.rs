@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod chemistry;
 mod computing;
 mod engineering;

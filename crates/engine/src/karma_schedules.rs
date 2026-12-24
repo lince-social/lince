@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::karma::rule_field::{RuleConsequence, RuleFieldKind, RuleIdentity};
 use nucleus::karma::scheduled_change::{BoundaryInput, DateInput, Purpose};

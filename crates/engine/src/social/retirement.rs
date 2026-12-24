@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::requests::DeviceAuthorizationRequest;
 use serde::{Deserialize, Serialize};

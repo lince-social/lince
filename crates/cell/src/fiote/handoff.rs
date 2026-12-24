@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use fiote::assistant::{Candidate, Delegate, Directory, Handoff, Source};
 use sha2::{Digest, Sha256};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[tokio::test]
 async fn existing_database_reads_are_consistent_and_cannot_write() {
     let directory = tempfile::tempdir().unwrap();

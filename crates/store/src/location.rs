@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::location::{Choice, Settings};
 use sqlx::{SqliteConnection, SqlitePool};
 

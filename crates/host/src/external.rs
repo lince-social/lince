@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{
     input::{InputRequest, InputResponse},
     launch::{Capability, Description},

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

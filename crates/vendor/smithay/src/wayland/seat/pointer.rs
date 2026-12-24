@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct V120UserData, const CURSOR_IMAGE_ROLE, struct WlPointerHandle, struct
 //   PointerUserData.
 // BeautifulRust (baseline lines):

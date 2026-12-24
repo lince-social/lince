@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, error::EngineError};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use nucleus::description_asset::{Kind, MAX_BYTES, Request, Response};

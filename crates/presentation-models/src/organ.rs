@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use protein_authority::query::{Predicate, Protein, validate};
 use serde_json::{Value, json};
 

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn prepare_x11_sockets, struct X11Lock, fn open_x11_sockets_for_display, fn
 //   open_x11_sockets_for_display.
 // BeautifulRust (baseline lines):

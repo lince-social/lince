@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod config, mod bert, mod model, mod modernbert.
 // BeautifulRust (baseline lines):
 // - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.

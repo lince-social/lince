@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::actions::{ActionOutcome, VerifiedActionAuthorship};
 use chrono::{DateTime, Utc};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 fn start(fingers: u32) -> GestureRecognizer {

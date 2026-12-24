@@ -3,7 +3,6 @@
 
 //! Context for layout.
 
-// non-lean-yet
 // Scope: struct LayoutContext.
 // BeautifulRust (baseline lines):
 // - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites

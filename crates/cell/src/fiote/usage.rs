@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::operation::Usage;
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());

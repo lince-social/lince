@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::{Cause, DecimalValue, NewFact, RecordKind};
 use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};

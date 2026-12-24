@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::sand_package::{Entry, Identity, Manifest, PAGE_SIZE, Package};
 use sqlx::{Row, SqlitePool};
 

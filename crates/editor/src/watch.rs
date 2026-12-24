@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::Result;
 mod polling;
 

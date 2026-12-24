@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod sync_point, fn supports_syncobj_eventfd, trait DrmSyncobjHandler, struct
 //   DrmSyncobjGlobalData.
 // BeautifulRust (baseline lines):

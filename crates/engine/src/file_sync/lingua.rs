@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod automation;
 mod habits;
 

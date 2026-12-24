@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub fn validate_delegation(doc: &Delegation, now: i64) -> Result<(), EngineError> {

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 fn batch() -> Vec<Transition<2, 1>> {

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::wire::{PeerId, Wire};
 use iroh::endpoint::TransportAddrUsage;
 use std::{io, path::PathBuf, sync::Arc, time::Duration};

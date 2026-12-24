@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::{
     social::{Command as Social, PublicRequest, ask::ContactConsent},

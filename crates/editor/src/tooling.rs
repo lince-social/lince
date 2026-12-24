@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{path::Path, process::Stdio, sync::OnceLock, time::Duration};
 
 use tokio::{

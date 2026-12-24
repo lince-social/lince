@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Form, array, display, text, title, transport, workflows};
 use serde_json::{Value, json};
 use std::collections::HashSet;

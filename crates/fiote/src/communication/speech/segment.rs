@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::VecDeque;
 
 const FRAME: usize = 256;

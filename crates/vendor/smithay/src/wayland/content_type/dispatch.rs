@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: impl ContentTypeState, impl ContentTypeState, impl ContentTypeState.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.

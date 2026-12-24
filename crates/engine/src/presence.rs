@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const GLES_3_0, const GLES_2_0, struct GlVersion, struct GlVersionParseError.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 93, 106, 116.

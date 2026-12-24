@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::transfer::receipt::{
     Content, Document, Event, EventRequest, EventSource, SignedEvent, Stage,

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: trait ForeignToplevelListHandler, struct ForeignToplevelHandleInner, struct
 //   ForeignToplevelWeakHandle, struct ForeignToplevelHandle.
 // BeautifulRust (baseline lines):

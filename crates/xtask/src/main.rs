@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     env, fs,
     io::{self, Write},

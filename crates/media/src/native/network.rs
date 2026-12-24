@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::peer::{Network, TurnServer};

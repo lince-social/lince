@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::gossip::{Offer, Payload};
 use store::sqlx::Row;

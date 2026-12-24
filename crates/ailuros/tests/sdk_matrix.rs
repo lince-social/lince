@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use std::{env::var_os, fs, path::Path};

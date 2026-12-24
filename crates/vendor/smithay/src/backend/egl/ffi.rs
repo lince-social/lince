@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: type khronos_utime_nanoseconds_t, type khronos_uint64_t, type khronos_ssize_t, type
 //   EGLint.
 // BeautifulRust (baseline lines):

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::simulation::{ReplayStatus, Stop, Verdict};
 use simulation::{artifacts, fixtures};
 

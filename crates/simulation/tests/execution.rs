@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::execution::Execution;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

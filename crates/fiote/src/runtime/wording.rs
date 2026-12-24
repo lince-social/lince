@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::provider::{Message, ToolCall, ToolDefinition};
 use serde_json::{Value, json};
 

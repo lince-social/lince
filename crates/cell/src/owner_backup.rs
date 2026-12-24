@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::trust::Signer;
 use sha2::{Digest, Sha256};
 use std::{

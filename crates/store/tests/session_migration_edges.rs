@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use store::{Store, session_access};

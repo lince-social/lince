@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct DataControlDeviceUserData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 55, 56, 78, 79.

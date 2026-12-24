@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod decoration, mod dialog, mod handlers, const XDG_TOPLEVEL_ROLE.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 890, 891, 895,

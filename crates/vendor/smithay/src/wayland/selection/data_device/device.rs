@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const DND_ICON_ROLE, struct DataDeviceUserData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 83, 106, 136,

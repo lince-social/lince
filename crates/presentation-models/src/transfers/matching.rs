@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{FieldKind, Form, array, text, title};
 use serde_json::{Value, json};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 async fn finished(service: &Service, job: &str) -> Job {

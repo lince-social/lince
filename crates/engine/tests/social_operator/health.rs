@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 async fn record(engine: &Engine, kind: nucleus::RecordKind) -> String {

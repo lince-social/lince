@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::PromiseState;
 use nucleus::imagination::{ProjCondition, ProjMove, ProjPromise, ProjRule, Snapshot, Timeline};

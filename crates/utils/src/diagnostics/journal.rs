@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Write},

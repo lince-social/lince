@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod data_device, mod ext_data_control, mod primary_selection, mod wlr_data_control.
 // BeautifulRust (baseline lines):
 // - [review: allow_attributes_without_reason] Check MSRV and give intentional suppressions a

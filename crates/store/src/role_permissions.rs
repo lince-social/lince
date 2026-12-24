@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::BTreeSet;
 
 use sqlx::{Acquire, Sqlite, SqliteConnection, Transaction};

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod keyboard, mod pointer, mod touch, trait WaylandFocus.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 176, 193, 278,

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod server;
 
 use std::{

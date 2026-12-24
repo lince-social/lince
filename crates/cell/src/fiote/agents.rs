@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use fiote::{acp, communication::check::CheckedAgent, config::AgentActivity, provider::TextOutput};
 use serde_json::{Value, json};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub(crate) const LEARNING: &[&str] = &[
     "inquiry-reporting-review",
     "inquiry-learning-capability",

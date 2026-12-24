@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct KeyboardUserData, fn for_each_focused_kbds, fn serialize_pressed_keys, struct
 //   UnknownKeyState.
 // BeautifulRust (baseline lines):

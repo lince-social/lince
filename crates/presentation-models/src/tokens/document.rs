@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{ColorScheme, SandStyleKind, TOKENS, ThemeSettings, Token, TokenOverrides, TokenValue};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

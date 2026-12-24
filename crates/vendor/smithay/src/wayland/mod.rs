@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod alpha_modifier, mod buffer, mod commit_timing, mod compositor.
 // BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 

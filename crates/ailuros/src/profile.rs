@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use serde::{Deserialize, Serialize};
 
 use crate::{Result, configuration::CameraPins};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 use nucleus::trust_analysis::{Identity, query::Query};

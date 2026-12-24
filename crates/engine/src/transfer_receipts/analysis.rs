@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::trust_analysis::{MAX_BYTES, MAX_DISCLOSURES, query::SourceEvidence};
 use std::time::Duration;

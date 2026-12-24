@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[test]
 fn fenced_braces_preserve_the_body_and_following_records() {
     for fence in ["```", "~~~", "   ```", "   ~~~"] {

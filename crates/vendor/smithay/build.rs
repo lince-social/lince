@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn gl_generate, fn test_gbm_bo_fd_for_plane, fn test_gbm_bo_create_with_modifiers2, fn
 //   main.
 // BeautifulRust (baseline lines):

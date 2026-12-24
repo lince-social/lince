@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};

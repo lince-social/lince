@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::reports::{MAX_REPORT_BYTES, REPORT_LIFETIME, Report};
 use store::sqlx::Row;

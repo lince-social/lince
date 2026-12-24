@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct DrmTimelineInner, struct DrmTimelineDeviceSpecific, struct DrmTimeline, struct
 //   DrmSyncPoint.
 // BeautifulRust (baseline lines):

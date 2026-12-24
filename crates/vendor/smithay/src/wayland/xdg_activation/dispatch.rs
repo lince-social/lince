@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: impl XdgActivationState, impl XdgActivationState, impl XdgActivationState.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 156, 158, 163.

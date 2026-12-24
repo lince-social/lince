@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct AliveTracker, trait IsAlive.
 // BeautifulRust (baseline lines):
 // - [review: allow_attributes_without_reason] Check MSRV and give intentional suppressions a

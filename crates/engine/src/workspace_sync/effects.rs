@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::area_transition::{QuantityOperation, RecordChanges};
 use chrono::{DateTime, Utc};

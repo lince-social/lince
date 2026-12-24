@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::message::{self, MessagePart, StoredPart};
 use serde_json::json;
 use sqlx::{Error, Sqlite, SqliteConnection, SqlitePool, Transaction};

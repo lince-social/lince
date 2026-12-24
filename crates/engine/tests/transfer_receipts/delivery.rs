@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::transfer::receipt_delivery::{
     Artifact, Command as DeliveryCommand, Delivery, Request, Source as DeliverySource,

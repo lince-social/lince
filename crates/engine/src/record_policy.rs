@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError, actions::Action};
 use protein::authority::{
     self, GraphSnapshot, MutationTarget, Operation, Property, RolePolicy, VisibilityCeiling,

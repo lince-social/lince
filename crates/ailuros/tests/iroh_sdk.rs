@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{env::var_os, fs, path::PathBuf};
 
 use lince_ailuros::{

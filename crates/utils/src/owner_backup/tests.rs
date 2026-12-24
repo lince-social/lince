@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{cell::RefCell, collections::BTreeMap, io::Cursor, rc::Rc};
 
 use super::*;

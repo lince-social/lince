@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub const COMPACT_HEADER_HEIGHT: f64 = 36.0;

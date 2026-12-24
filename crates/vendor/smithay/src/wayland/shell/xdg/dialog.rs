@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct XdgDialogState, trait XdgDialogHandler, macro delegate_xdg_dialog, fn set_modal.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 112, 191, 221,

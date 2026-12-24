@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: impl EGLFence.
 // BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 

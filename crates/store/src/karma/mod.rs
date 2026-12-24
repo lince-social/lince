@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod candidates;
 pub mod events;
 pub mod execution;

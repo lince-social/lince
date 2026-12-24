@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: impl PhysicalDevice, impl PhdInfo, impl DriverInfo.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 20, 25, 30, 65, 77,

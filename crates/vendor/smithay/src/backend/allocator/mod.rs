@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod dmabuf, mod dumb, mod format, mod gbm.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.

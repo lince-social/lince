@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const SLOT_CAP, struct Swapchain, struct Slot, struct InternalSlot.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 182.

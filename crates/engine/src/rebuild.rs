@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use ed25519_dalek::SigningKey;
 use engine::seal::{self, SealError, SealedBundle};
 use engine::sync::{OpBatch, WireOp};

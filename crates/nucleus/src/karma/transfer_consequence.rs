@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Consequence, DecimalValue, DurationMs};
 use crate::expr::Expr;
 

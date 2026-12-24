@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::rule_field::{RuleFieldInput, RuleFieldKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

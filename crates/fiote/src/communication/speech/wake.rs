@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};

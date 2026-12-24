@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{OutputId, SurfaceId};
 use std::{
     collections::{BTreeMap, BTreeSet},

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct App, fn main, struct ClientState.
 // BeautifulRust (baseline lines):
 // - [review: allow_attributes_without_reason] Check MSRV and give intentional suppressions a

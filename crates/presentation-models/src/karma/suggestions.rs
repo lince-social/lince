@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Rule, SharedField, Suggestion};
 use nucleus::karma::rule_field::RuleFieldKind;
 use serde_json::Value;

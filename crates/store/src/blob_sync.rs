@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::blob_sync::Manifest;
 use serde::Serialize;
 use sqlx::{Row, SqlitePool};

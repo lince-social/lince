@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn bbox_from_surface_tree, fn under_from_surface_tree, type SurfacePrimaryScanoutOutput,
 //   fn with_surfaces_surface_tree.
 // BeautifulRust (baseline lines):

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct InputMethodKeyboard, struct InputMethodKeyboardGrab, struct
 //   InputMethodKeyboardUserData.
 // BeautifulRust (baseline lines):

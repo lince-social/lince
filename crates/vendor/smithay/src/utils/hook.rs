@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct HookId, struct Hook, struct InnerId.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 25, 26.

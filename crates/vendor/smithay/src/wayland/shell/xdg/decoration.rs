@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct XdgDecorationState, struct XdgDecorationManagerGlobalData, trait
 //   XdgDecorationHandler, macro delegate_xdg_decoration.
 // BeautifulRust (baseline lines):

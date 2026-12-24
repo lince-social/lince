@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct LibSeatSessionImpl, struct LibSeatSession, struct LibSeatSessionNotifier, enum
 //   Error.
 // BeautifulRust (baseline lines):

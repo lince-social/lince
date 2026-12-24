@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::error::EngineError;
 use crate::roster::SignedRoster;
 

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MANAGER_VERSION, const INPUT_POPUP_SURFACE_ROLE, mod input_method_handle, mod
 //   input_method_keyboard_grab.
 // BeautifulRust (baseline lines):

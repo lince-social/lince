@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use engine::{EngineError, social::Network};
 use nucleus::{

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::Engine;
 use std::sync::Arc;
 use std::time::Duration;

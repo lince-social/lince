@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{sync::OnceLock, time::Duration};
 
 use nucleus::command::{Command, CommandResponse};

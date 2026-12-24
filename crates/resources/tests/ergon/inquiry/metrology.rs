@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::BTreeSet;
 
 use lince_resources::{Library, publication::Publication};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[test]
 fn unicode_and_quoted_concept_terms_round_trip_without_expanding_record_slugs() {
     let source = "Party (@party: 0, #tópos @street4, #\"saved geographic place\" @street4) { r_01JA0000000000000000000010\nParty details\n} r_01JA0000000000000000000010\n";

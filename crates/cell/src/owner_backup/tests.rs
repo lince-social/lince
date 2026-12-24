@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::{Command, PostDraft};
 use utils::owner_backup::{Passphrase, open_archive_into_staging};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::expr::Expr;
 use nucleus::{Fact, PromiseState};

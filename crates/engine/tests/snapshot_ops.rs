@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::Engine;
 use engine::sync::OpBatch;
 use engine::trust::Signer;

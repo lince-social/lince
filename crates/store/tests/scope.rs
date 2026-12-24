@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use store::sync_ops::{LinkScope, OpRow, narrow_ops_to_scope};
 
 fn no_links() -> LinkScope {

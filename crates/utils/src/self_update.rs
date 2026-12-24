@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

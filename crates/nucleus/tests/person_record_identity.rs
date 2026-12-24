@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::{ReferenceKind, TypedUid};
 use serde_json::json;
 

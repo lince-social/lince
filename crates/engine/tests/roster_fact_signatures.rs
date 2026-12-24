@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::Action;
 use engine::roster::{CellEntry, ROOT_KEY_ID, RosterOutcome, full_capabilities};
 use engine::trust::{Signer, adopt_key, verify_fact};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 #[path = "offline_map/packs.rs"]

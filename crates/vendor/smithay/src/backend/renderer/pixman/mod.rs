@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod error, const SUPPORTED_FORMATS, struct PixmanTarget, enum PixmanTargetInternal.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 202, 213, 766, 908,

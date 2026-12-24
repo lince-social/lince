@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: enum Error, type Factory, struct GbmGlesBackend, struct GbmGlesDevice.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 142, 187, 363.

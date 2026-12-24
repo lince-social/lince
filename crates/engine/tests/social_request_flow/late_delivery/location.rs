@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::location::{Command as Location, Invitation, Settings, SourceKind};
 

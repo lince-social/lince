@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use n0_future::{BufferedStreamExt, StreamExt};
 use nucleus::social::requests::EnvelopePurpose;

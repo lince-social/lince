@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: impl ShmState, impl ShmState, impl ShmState.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 167, 240.

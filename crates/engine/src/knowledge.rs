@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod dumps;
 mod permanent;
 mod portable;

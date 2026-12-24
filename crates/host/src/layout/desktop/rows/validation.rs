@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[cfg(feature = "layout-telemetry")]
 use lince_instrumentation::Span;
 

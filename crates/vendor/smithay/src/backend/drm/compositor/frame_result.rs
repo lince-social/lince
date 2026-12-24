@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct RenderFrameResult, struct SwapchainElement, enum FrameResultDamageElement, enum
 //   PrimaryPlaneElement.
 // BeautifulRust (baseline lines):

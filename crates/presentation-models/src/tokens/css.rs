@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{SandStyleKind, TOKENS, ThemeSettings, Token, TokenOverrides, TokenValue};
 
 pub fn export(

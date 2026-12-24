@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct DrmLeaseState, struct DrmLeaseConnector, struct DrmLeaseRequestData, struct
 //   DrmLeaseRequest.
 // BeautifulRust (baseline lines):

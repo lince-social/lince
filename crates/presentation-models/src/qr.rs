@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub fn pixels(text: &str) -> Result<(u32, Vec<u8>), String> {
     let code = qrcode::QrCode::new(text.as_bytes()).map_err(|e| e.to_string())?;
     let modules = code.width();

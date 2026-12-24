@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{
     ExpiredMail, HeldIntroduction, MailboxBundle, RevocationCert, SuccessionCert, Wire,
     WireRequest, WireResponse,

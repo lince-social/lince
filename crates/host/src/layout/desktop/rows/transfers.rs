@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub(in crate::layout::desktop) struct Parcel {

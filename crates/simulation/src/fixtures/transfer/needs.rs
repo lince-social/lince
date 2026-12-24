@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::Action;
 use nucleus::transfer::application::{EffectMode, PrivateEffect};
 

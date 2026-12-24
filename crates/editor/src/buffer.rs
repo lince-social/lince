@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::sync::{Arc, Mutex};
 
 use loro::{LoroDoc, Subscription, TextDelta, UndoManager, cursor::Cursor};

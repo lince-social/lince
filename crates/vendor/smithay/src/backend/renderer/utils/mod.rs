@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod wayland, struct CommitCounter, struct DamageBag, struct DamageSnapshot.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 85, 272.

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod listener_source, const MANAGER_VERSION, trait SecurityContextHandler, struct
 //   SecurityContextState.
 // BeautifulRust (baseline lines):

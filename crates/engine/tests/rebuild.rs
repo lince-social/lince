@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::Engine;
 use engine::trust::Signer;
 use nucleus::RecordKind;

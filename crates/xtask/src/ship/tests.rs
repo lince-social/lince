@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;

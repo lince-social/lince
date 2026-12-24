@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::simulation::{Predicate, Quantity};
 use serde_json::{Value, json};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::DateTime;
 use sqlx::{Acquire, Sqlite, SqliteConnection, Transaction};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::scenario::{Event, Scenario};
 use engine::actions::Action;
 use nucleus::transfer::loans::Interval;

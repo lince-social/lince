@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod dispatch;
 
 use chrono::{DateTime, Utc};

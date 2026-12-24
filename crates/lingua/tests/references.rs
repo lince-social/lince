@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[test]
 fn urls_and_composition_imports_round_trip_without_loading_navigation() {
     let source = "Import \"./parts/Definitions.lingua\"\nImport @r_00000000000000000000000002 from [\"./Parts.lingua\", \"https://example.org/Parts.lingua\"]\nPlato (@plato: 0, #part-of \"../Philosophers.lingua#r_00000000000000000000000003\") { r_00000000000000000000000001\n} r_00000000000000000000000001\n";

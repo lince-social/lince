@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{EngineError, invalid, wikimedia};
 use nucleus::knowledge::{Archive, ITEM_LIMIT, Source};
 use serde_json::{Value, json};

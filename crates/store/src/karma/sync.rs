@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::{
     CanonicalHash, DefinitionStatus, FrequencyActivationEpoch, FrequencyAst, ProgramAst,
     format_frequency, format_program, prove_program,

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct ViewporterState, type ViewporterSurfaceState, struct ViewportState, struct
 //   ViewportMarker.
 // BeautifulRust (baseline lines):

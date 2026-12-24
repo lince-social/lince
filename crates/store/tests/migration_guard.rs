@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 #[path = "../build_support/migration_guard.rs"]

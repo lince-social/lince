@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
 use store::Store;
 

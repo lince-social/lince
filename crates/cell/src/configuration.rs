@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::CellRuntime;
 use serde_json::Value;
 use std::io;

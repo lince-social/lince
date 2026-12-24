@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lince_resources::{Library, Reference};
 
 #[test]

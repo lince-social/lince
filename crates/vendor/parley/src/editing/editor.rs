@@ -3,7 +3,6 @@
 
 //! A simple plain text editor and related types.
 
-// non-lean-yet
 // Scope: struct Generation, struct SplitString, struct PlainEditor, struct PlainEditorDriver.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 217, 219, 259,

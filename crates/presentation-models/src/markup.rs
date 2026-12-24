@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 #[derive(Clone, Debug, Default, PartialEq)]

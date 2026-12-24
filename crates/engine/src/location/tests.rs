@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 #[path = "tests/freshness.rs"]
 mod freshness;

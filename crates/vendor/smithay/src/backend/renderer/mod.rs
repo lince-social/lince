@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod gles, mod glow, mod pixman, mod color.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 122.

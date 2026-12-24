@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{array, display_ref, facet, status_ref, text};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

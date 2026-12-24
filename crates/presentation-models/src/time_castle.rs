@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::schedule::{MAX_DURATION_MS, TimeRange, Tz};
 use protein_authority::query::{Protein, Source};
 use serde::{Deserialize, Serialize};

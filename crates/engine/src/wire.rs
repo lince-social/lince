@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod ailuros;
 mod cell_transport;
 mod discovery;

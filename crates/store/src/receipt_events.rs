@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::transfer::{
     receipt::Document,
     receipt_history::{self, Projection},

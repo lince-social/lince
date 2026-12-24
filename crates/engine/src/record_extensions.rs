@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod preparation;
 
 use crate::{

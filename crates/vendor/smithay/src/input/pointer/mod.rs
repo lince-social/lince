@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod cursor_image, mod grab, struct PointerHandle, trait PointerTarget.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 69, 71, 73, 75,

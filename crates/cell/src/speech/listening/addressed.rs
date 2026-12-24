@@ -1,5 +1,3 @@
-// non-lean-yet
-
 fn prefix<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     text.get(..name.len())
         .filter(|start| start.eq_ignore_ascii_case(name))?;

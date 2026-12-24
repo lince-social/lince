@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct RescaleRenderElement, struct CropRenderElement, enum Relocate, struct
 //   RelocateRenderElement.
 // BeautifulRust (baseline lines):

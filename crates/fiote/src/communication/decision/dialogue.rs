@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use serde::Deserialize;
 
 use super::{Admission, Dialogue};

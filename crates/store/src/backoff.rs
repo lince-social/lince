@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Duration, Utc};
 
 pub const DEFAULT_BASE_SECONDS: u32 = 30;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use utils::vault::{self, VaultError};
 
 const RECORD: &str = "r_01ARZ3NDEKTSV4RRFFQ69G5FAV";

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{ops::Range, path::Path};
 
 pub fn detect(path: &Path) -> Option<&'static str> {

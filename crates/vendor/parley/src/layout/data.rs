@@ -1,7 +1,6 @@
 // Copyright 2021 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// non-lean-yet
 // Scope: struct ClusterData, struct ClusterInfo, fn to_whitespace, struct RunData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 226, 235, 531,

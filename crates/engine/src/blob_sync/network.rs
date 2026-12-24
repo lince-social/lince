@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::wire::{DIAL_TIMEOUT, Wire};
 use iroh::endpoint::Connection;

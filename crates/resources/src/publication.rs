@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod audit;
 pub use audit::Audit;
 mod export;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{GestureCompletion, GestureProgress, GestureResult};
 use crate::OutputId;
 

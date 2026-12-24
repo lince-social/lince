@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{collections::BTreeSet, fs, path::Path};
 
 use sha2::{Digest, Sha384};

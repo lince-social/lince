@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use ::lingua::{ProjectedFrequency, ProjectedRule};
 use chrono::{DateTime, Utc};

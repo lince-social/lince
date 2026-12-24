@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct State, struct AtomicDrmSurface, struct TestBuffer, fn to_fixed.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 78, 159.

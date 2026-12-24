@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct X11Source, fn run_event_thread.
 // BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 fn main() -> simulation::Result<()> {
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)

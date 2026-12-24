@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod support;
 
 use engine::actions::{

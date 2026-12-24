@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Engine, EngineError, FileConflict, FileFormat};
 use nucleus::sync::{PERSONAL_FILE_ORIGIN, valid_file_origin};
 use serde::{Deserialize, Serialize};

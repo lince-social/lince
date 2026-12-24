@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::super::tests::{id, item, viewport};
 use super::*;
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{MESH_TYPES, MeshEntry, Mode};
 use crate::{
     HEADER, compile,

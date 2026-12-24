@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use fiote::assistant::{Conversation, EntryReceipt, EntryRequest};
 use sha2::{Digest, Sha256};

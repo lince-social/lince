@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::blob_sync::{MAX_BYTES, MAX_ENTRIES, validate_path};
 

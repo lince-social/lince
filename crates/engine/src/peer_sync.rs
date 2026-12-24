@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::sync::OpBatch;
 use crate::{Engine, EngineError};
 

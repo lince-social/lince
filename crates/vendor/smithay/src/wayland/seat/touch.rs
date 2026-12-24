@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn for_each_focused_touch, struct TouchUserData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 32, 51.

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: enum PopupGrabError, enum PopupUngrabStrategy, struct PopupGrabInternal, struct
 //   PopupGrabInner.
 // BeautifulRust (baseline lines):

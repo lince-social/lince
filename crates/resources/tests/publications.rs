@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(feature = "publication")]
 
 use std::{fs, path::PathBuf};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod journal;
 
 use std::sync::{Arc, Mutex, OnceLock};

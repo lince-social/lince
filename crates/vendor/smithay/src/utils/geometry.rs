@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct Logical, struct Client, struct Physical, struct Buffer.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 662, 663, 1039,

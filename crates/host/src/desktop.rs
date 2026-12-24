@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{OutputViewport, display, external, input, launch, magnification};
 use serde::{Deserialize, Serialize};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use ::fiote::communication::decision;
 use ::fiote::speech;
 pub use ::fiote::speech::endpoint;

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: static DROP_THIS, static OLD_SIGBUS_HANDLER, struct Pool, struct InnerPool.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 60, 62.

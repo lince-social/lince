@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod buffer, mod error, mod extension, mod input.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 995.

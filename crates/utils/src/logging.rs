@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     io::{Error, ErrorKind},
     sync::atomic::{AtomicBool, Ordering},

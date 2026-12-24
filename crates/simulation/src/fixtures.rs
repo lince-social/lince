@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::scenario::{Cell, Check, Invocation, Limits, Scenario};
 use engine::actions::Action;
 use nucleus::karma::{Cadence, CadenceStep, Consequence};

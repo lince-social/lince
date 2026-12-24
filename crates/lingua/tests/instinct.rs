@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lingua::instinct::{Requirement, validate};
 
 #[test]

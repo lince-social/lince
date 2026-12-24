@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::ask::{self as contract, ContactConsent, Reply, Request, Settings};
 

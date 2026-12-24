@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use ast::{Declaration, Document, FrequencyField, RecordField, RuleField};
 
 use super::{

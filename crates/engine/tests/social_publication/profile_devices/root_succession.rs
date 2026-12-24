@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use std::sync::{
     Mutex,

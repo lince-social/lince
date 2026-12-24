@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod gbm, struct GpuManager, enum Error, trait GraphicsApi.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 1577.

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::simulation::{CheckDefinition, CheckSet};
 use sqlx::{Row, SqlitePool};
 

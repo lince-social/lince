@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::layout::desktop::tests::{id, item, viewport};
 

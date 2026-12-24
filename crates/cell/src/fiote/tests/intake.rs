@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 async fn fiote(host: &Host, name: &str, parent: Option<&str>) -> String {

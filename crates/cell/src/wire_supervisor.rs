@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{
     CellRuntime,
     discovery::{Discovery, of as discovery_of},

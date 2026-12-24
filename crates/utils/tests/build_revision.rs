@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[test]
 fn executable_revision_is_trimmed_and_cannot_be_replaced() {
     use utils::build_info::{revision, revision_is_stamped, set_revision, short_revision};

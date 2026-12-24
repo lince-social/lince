@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::{
     Engine,
     sync::{Delivery, OpBatch},

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::routes::invocation;
 use crate::scenario::{Check, Event, Input, Scenario};
 use nucleus::simulation::{Comparison, Predicate, Quantity};

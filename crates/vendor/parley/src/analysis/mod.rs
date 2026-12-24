@@ -1,7 +1,6 @@
 // Copyright 2025 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// non-lean-yet
 // Scope: mod cluster, struct AnalysisDataSources, fn line_segmenter_impl, fn line_segmenter_impl.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Check expect invariants and diagnostic context. Sites expect (337).

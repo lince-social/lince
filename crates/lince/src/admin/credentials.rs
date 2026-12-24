@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod connect;
 
 use cell::FioteSecret as Secret;

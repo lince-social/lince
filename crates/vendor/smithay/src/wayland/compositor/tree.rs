@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: type CommitHook, type DestructionHook, struct PrivateSurfaceData, struct AlreadyHasRole.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 122, 157, 217,

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::io::{self, Write};
 
 use chrono::{DateTime, SecondsFormat, Utc};

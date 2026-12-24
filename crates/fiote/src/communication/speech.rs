@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod endpoint;
 pub mod evaluation;
 pub mod input;

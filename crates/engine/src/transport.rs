@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::actions::{ActionOutcome, VerifiedActionAuthorship};
 use crate::{Engine, EngineError, actions::TransferPromiseInput};
 use nucleus::transfer::transport::Direction;

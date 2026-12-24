@@ -3,7 +3,6 @@
 
 //! Overrides for line-break opportunities.
 
-// non-lean-yet
 // Scope: struct LineBreakContext, type LineBreakOverrideFn, static CHROMIUM_LINE_BREAK_OVERRIDE, fn
 //   chromium_override.
 // BeautifulRust (baseline lines):

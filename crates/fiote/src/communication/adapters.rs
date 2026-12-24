@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use genai::adapter::AdapterKind;
 use serde::{
     Deserialize, Serialize,

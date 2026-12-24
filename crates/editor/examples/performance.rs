@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::time::Instant;
 
 use lince_editor::{Buffer, Edit, MAX_WINDOW_BYTES};

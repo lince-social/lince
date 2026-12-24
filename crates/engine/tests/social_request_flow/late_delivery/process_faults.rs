@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use serde_json::json;
 use std::{path::PathBuf, process::Stdio, time::Duration};

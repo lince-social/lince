@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod context;
 pub mod dialogue;
 pub mod laya;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::transfer::receipt::{
     ApprovalRole, Document, MAX_AUTHORITIES, OriginalAuthority, Participation,

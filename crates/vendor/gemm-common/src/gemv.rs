@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn gemv, fn mixed_gemv_colmajor, fn mixed_gemv_rowmajor.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 168, 401.

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use ::fiote::communication::decision::{Choice, Model, Output};
 use ::fiote::provider::{Message, Provider, Reply, ToolDefinition};

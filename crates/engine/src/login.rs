@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;

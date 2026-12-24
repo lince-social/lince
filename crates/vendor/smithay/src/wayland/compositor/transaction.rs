@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: trait Blocker, enum BlockerState, struct Barrier, struct TransactionState.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 150, 154, 180,

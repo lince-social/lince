@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::{
     CanonicalHash, LocalId, PersistedProgramNodeState, ProgramStateEvent, canonical_json_bytes,
 };

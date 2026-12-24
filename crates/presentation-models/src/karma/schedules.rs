@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::rule_field::RuleConsequence;
 use nucleus::karma::scheduled_change::{BoundaryInput, DateInput, Purpose};
 use nucleus::karma::{

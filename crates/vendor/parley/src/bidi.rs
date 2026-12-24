@@ -3,7 +3,6 @@
 
 //! Unicode bidirectional algorithm.
 
-// non-lean-yet
 // Scope: type BidiLevel, struct BidiResolver, fn type_from_level, fn _reorder.
 // BeautifulRust (baseline lines):
 // - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites

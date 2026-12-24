@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::rule_field::RuleFieldKind;
 use nucleus::transfer::karma::Snapshot;
 use serde::Deserialize;

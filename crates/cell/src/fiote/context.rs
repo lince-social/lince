@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 fn messages(messages: &[Message]) -> Vec<serde_json::Value> {

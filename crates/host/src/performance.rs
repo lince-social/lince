@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crossbeam_queue::ArrayQueue;
 #[cfg(feature = "backend")]
 use lince_instrumentation::{Reading as BackendReading, install as install_observer};

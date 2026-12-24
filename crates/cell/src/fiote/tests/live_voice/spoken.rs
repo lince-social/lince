@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::speech::{Host as SpeechHost, Request as SpeechRequest, Service as _};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};

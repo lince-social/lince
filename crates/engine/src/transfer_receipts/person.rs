@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::{actions::Action, trust::Signer};
 use nucleus::transfer::receipt::{ApprovalRole, Command, Document, PersonApproval};

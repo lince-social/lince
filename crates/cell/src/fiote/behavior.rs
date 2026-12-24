@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use fiote::config::{Behavior, FioteChoice, Project, PromptSource};
 use sha2::{Digest, Sha256};

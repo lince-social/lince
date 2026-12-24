@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 pub use ::fiote::provider as inference;
 use serde_json::{Value, json};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod programs;
 pub use programs::{Program, Programs, ProgramsSnapshot, Request as ProgramsRequest};
 

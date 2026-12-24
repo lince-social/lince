@@ -3,7 +3,6 @@
 
 //! Range based style application.
 
-// non-lean-yet
 // Scope: struct RangedStyleBuilder, struct SplitRange, fn split_range, fn resolve_range.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 89, 101, 105,

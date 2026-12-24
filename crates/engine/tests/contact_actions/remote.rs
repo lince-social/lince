@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::serving::{all, approve, peer, review};
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};

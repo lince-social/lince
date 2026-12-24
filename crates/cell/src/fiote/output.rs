@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use fiote::provider::{TextOutput, ToolDefinition};
 use serde_json::Value;

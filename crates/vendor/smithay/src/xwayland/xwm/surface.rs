@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct X11Surface, const MWM_HINTS_FLAGS_FIELD, const MWM_HINTS_DECORATIONS_FIELD, const
 //   MWM_HINTS_DECORATIONS.
 // BeautifulRust (baseline lines):

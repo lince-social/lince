@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct DumbFramebuffer, struct PlanarDumbBuffer, struct OpaqueBufferWrapper, fn
 //   framebuffer_from_dumb_buffer.
 // BeautifulRust (baseline lines):

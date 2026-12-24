@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{fs, io::Write};
 
 use lince_resources::{Library, Reference};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Wire, WireRequest, WireResponse};
 use crate::EngineError;
 use std::time::Duration;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use protein::{Predicate, Protein};
 use serde_json::{Value, json};
 

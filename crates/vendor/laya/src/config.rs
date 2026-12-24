@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct EncoderConfig, struct RopeParameters, struct RopeSpec, struct AgentConfig.
 // BeautifulRust (baseline lines):
 // - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.

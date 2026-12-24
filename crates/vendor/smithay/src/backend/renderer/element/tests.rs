@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct ImportMemRenderElement, struct Empty, struct TestRenderElement2, struct
 //   TestRenderElement.
 // BeautifulRust (baseline lines):

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::simulation::{
     CheckDefinition, Comparison, Predicate, Quantity, QuantityBasis, ReplayStatus, Verdict,
 };

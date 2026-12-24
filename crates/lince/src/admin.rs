@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::io::Error;
 
 use store::Store;

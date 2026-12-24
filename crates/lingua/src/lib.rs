@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod expression;
 pub mod extension;
 pub mod grammar;

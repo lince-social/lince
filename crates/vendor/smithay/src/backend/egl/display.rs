@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: static BUFFER_READER, static DISPLAYS, struct EGLDisplayHandle, struct
 //   WeakEGLDisplayHandle.
 // BeautifulRust (baseline lines):

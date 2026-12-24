@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Assertion, Draft, invalid};
 use crate::{Engine, EngineError};
 use lince_resources::reference::is_uri;

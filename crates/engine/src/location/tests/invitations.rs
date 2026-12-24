@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::visibility::{Command as VisibilityCommand, Condition, Data, Policy};
 

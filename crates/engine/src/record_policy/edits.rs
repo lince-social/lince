@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Operation, Property, denied};
 use crate::{
     Engine, EngineError,

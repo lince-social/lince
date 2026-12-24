@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use protein_authority::query::record_schema::FIELDS;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

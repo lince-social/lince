@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use sha2::{Digest, Sha256};
 

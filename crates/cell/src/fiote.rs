@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::{
     Engine,
     actions::{Action, ActionOutcome},

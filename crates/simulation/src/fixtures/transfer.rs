@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::{
     Action, TransferOccurrenceClaimRole, TransferPromiseInput, TransferReservePoint,
     TransferSatiation, TransferVisibility,

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use cell::{FioteSettings, fiote_communication::native, fiote_credentials};
 use serde_json::Value;
 use std::{io, path::Path};

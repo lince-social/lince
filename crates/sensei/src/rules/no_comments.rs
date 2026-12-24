@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::path::Path;
 
 use crate::rules::{Finding, Rule};
@@ -230,7 +228,6 @@ pub fn strip_ordinary(source: &str) -> String {
             || text.starts_with("/*!")
             || text.starts_with("///") && !text.starts_with("////")
             || text.starts_with("/**") && !text.starts_with("/***") && text != "/**/"
-            || text.trim_end() == "// non-lean-yet"
             || text.contains("rustfmt::skip")
         {
             continue;

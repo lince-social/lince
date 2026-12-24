@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod dispatch, struct AlphaModifierSurfaceCachedState, struct AlphaModifierSurfaceData,
 //   struct AlphaModifierSurfaceUserData.
 // BeautifulRust (baseline lines):

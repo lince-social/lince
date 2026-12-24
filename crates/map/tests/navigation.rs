@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lince_map::{
     Coordinate,
     navigation::{Geocoder, Mode, Place, Provider, Route, Router, Selection, Settings},

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{cell::OnceCell, collections::HashMap};
 
 use chrono::{DateTime, Utc};

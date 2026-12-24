@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod inhibitor, const MANAGER_VERSION, struct IdleInhibitManagerState, trait
 //   IdleInhibitHandler.
 // BeautifulRust (baseline lines):

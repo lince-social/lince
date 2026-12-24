@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use fiote::{
     acp,

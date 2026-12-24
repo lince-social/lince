@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::DecimalValue;
 
 pub const LINGUA_EXTENSION: &str = "lingua";

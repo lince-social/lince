@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{io::Write, path::Path, time::Duration};
 
 use fiote::communication::models;

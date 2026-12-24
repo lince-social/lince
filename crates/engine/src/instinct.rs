@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::{BTreeMap, HashMap};
 
 pub const VOCABULARY: [&str; 11] = [

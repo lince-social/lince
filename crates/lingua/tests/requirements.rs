@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::path::Path;
 
 use lingua::{format, instinct, parse, project, requirements::discover, set_record_runtime};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::OutputId;
 use serde::{Deserialize, Serialize};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::Fact;
 use sqlx::{Row, SqlitePool, query, query_as};

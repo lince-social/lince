@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lince_resources::publication::Publication;
 
 use crate::ergon::fixture::{Records, all_records};

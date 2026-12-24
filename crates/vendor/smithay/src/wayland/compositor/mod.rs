@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod cache, mod handlers, mod transaction, mod tree.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 438, 668, 717,

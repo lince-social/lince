@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use fiote::{
     adapters::Catalog,
     communication::{

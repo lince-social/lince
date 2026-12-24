@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: static KEEPER_READY, fn ensure, fn start_keeper, fn initialize_enumerator.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 16.

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn with_surface_toplevel_role_data, fn make_toplevel_handle, fn get_parent, fn set_parent.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 267, 290.

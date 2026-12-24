@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::{CivilDateTime, FoldPolicy, FrequencyAst, GapPolicy, TimeZoneId};
 use serde::{Deserialize, Serialize};
 

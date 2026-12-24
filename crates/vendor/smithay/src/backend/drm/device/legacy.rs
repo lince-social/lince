@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct LegacyDrmDevice, fn set_connector_state.
 // BeautifulRust (baseline lines):
 // - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites

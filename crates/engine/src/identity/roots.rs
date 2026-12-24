@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use crate::{actions::VerifiedActionAuthorship, trust::Signer};
 use nucleus::identity::roots::{self as model, Proof, Review};

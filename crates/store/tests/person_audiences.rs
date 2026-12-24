@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::{
     RecordKind,
     visibility::{Condition, Data, Policy},

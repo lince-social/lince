@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub const PARTICIPANTS_NAMESPACE: &str = "lince.social.participants";

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::private_json::{self, Error, Limits};
 use engine::private_requests::{RequestError, RequestLimits};
 use serde_json::{Value, json};

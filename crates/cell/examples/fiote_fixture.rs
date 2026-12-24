@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use cell::{Cell, CellOptions, fiote::Host};
 use fiote::config::Request;
 use std::{io::Error, path::PathBuf};

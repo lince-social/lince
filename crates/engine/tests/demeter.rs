@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(test)]
 
 mod support;

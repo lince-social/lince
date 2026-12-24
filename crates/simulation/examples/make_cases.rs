@@ -1,5 +1,3 @@
-// non-lean-yet
-
 fn main() -> simulation::Result<()> {
     let directory = std::path::PathBuf::from(
         std::env::args()

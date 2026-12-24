@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{
     Action, ActionOutcome, ControlFlow, DateTime, DispatchFuture, Engine, EngineError, Utc,
     invalid_dispatch, validate_scope, widens_scope,

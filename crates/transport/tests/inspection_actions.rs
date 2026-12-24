@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::{Engine, actions::Action};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{FieldKind, Form, array};
 
 pub fn fields(form: &mut Form) {

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 fn main() -> simulation::Result<()> {
     let path = std::env::args_os()
         .nth(1)

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::knowledge::Item;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha384};

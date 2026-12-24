@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::social::gossip::{self as contract, ContactConsent, Offer, Payload, Settings};
 

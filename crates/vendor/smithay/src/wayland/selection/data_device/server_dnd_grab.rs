@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct ServerDnDGrab, struct ServerDndOfferData, struct ServerDndData, fn
 //   handle_server_dnd.
 // BeautifulRust (baseline lines):

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{collections::HashSet, fmt::Write};
 
 use serde_json::{Map, Value};

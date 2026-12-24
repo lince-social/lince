@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::DecimalValue;
 use sqlx::Row;
 

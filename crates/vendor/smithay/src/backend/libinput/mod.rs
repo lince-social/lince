@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod tablet, struct LibinputInputBackend, enum PointerScrollAxis, struct
 //   LibinputSessionInterface.
 // BeautifulRust (baseline lines):

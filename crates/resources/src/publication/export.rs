@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lingua::grammar::grammar::{self as ast, Declaration};
 use regex::{Captures, Regex};
 use serde_json::Value;

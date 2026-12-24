@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::terrain::{Preset, TopologyEffect};
 
 #[derive(Clone, Debug)]

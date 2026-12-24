@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BodyMention {
     pub title: String,

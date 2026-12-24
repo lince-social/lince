@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::transfer::{
     AgreementGuard,
     karma::{Guard, Participant, Snapshot},

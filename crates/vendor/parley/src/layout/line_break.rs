@@ -3,7 +3,6 @@
 
 //! Greedy line breaking.
 
-// non-lean-yet
 // Scope: struct LineLayout, struct LineState, struct PrevBoundaryState, enum YieldData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 217, 228, 462,

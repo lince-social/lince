@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{ops::Range, time::Duration};
 
 use similar::{ChangeTag, TextDiff};

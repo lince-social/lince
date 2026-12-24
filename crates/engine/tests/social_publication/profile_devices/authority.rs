@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 async fn publisher(owner: &Engine) -> Arc<LocalSocialHost> {

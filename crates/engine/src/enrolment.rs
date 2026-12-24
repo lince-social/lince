@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::error::EngineError;
 use crate::pairing::EnrolmentInvite;
 use crate::roster::{ROOT_KEY_ID, RosterOutcome, SignedRoster};

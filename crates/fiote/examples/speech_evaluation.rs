@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::path::PathBuf;
 
 use fiote::speech::evaluation::{self, Suite};

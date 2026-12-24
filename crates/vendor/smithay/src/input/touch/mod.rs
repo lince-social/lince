@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod grab, struct TouchHandle, struct TouchInternal, struct TouchSlotState.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 58, 60, 61, 267,

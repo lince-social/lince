@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: trait Simd, struct Scalar, mod x86, mod aarch64.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 29, 123, 217, 311, 405, 659,

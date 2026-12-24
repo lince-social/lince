@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{
     State,
     auth::{Failure, internal},

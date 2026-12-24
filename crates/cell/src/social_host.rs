@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{io, path::Path, sync::Arc};
 
 use engine::{Engine, social::Worker};

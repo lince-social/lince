@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::settings::{Control, Definition, Value, Values};
 use protein_authority::query;
 use serde::{Deserialize, Serialize};

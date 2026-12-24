@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     fs, io,
     path::{Component, Path, PathBuf},

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::trust_analysis::custody::forwarding::SourceMode;
 use store::evidence_forwarding as outbox;
 

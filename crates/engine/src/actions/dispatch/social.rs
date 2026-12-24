@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Action, ControlFlow, DateTime, DispatchOutcome, Engine, Utc, invalid_dispatch};
 
 impl Engine {

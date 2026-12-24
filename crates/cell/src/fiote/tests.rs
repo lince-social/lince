@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use fiote::provider::{Reply, ToolCall, ToolDefinition};
 use serde_json::json;

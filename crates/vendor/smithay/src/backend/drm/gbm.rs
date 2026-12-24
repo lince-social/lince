@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct GbmFramebuffer, fn framebuffer_from_wayland_buffer, enum Error, fn
 //   framebuffer_from_dmabuf.
 // BeautifulRust (baseline lines):

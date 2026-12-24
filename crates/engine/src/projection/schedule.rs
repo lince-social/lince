@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::EngineError;
 use nucleus::{
     karma::{ReferenceKind, TypedUid},

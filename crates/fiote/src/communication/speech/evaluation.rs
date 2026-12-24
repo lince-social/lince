@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod score;
 
 use std::{

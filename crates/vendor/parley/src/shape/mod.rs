@@ -4,7 +4,6 @@
 //! Text shaping implementation using `harfrust`for shaping
 //! and `icu` for text analysis.
 
-// non-lean-yet
 // Scope: mod cache, struct ShapeContext, struct Item, fn shape_text.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 306, 427, 439,

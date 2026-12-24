@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: enum OfferReplySource, enum SelectionOffer, struct OfferReplyData.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 45, 133.

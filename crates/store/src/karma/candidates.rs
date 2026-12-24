@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, TimeZone, Utc};
 use nucleus::{
     Cause, CauseKind, Fact, NewFact,

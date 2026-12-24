@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::process::{Command, Stdio};
 
 use crate::{Entry, Library, MediaInput, Resource, Result, fingerprint};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{Row, Sqlite, SqlitePool, Transaction};
 

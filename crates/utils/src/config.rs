@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{io::Error, path::PathBuf, sync::OnceLock};
 
 static LINCE_DATA_DIR_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();

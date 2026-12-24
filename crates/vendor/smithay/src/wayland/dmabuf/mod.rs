@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod dispatch, struct DmabufFeedbackTranche, struct DmabufFeedbackFormatTable, struct
 //   DmabufFeedbackInner.
 // BeautifulRust (baseline lines):

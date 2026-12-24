@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError, actions::ActionOutcome, instinct::BundledRecord};
 use nucleus::{Cause, DecimalValue, NewFact, RecordKind};
 use serde::Serialize;

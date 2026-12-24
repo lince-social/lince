@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod compositor, mod device, mod dumb, mod error.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 349, 501.

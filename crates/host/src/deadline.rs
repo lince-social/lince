@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::WakeSignal;
 #[cfg(feature = "measure")]
 use super::performance;

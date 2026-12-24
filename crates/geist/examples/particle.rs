@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use geist::{Config, Transition, WorldModel};
 
 fn trajectories(first: usize, count: usize) -> Vec<Transition<2, 1>> {

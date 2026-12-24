@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{OutputId, Rectangle, SurfaceId};
 
 #[derive(Clone, Copy, Debug, PartialEq)]

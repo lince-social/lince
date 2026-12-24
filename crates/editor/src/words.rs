@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use icu_segmenter::WordSegmenter;
 use ropey::Rope;
 

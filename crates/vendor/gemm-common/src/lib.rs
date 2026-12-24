@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const DEFAULT_WASM_SIMD128, const DEFAULT_WASM_SIMD128, static WASM_SIMD128, fn
 //   get_wasm_simd128.
 // BeautifulRust (baseline lines):

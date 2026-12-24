@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 #[path = "custody.rs"]
 mod custody;

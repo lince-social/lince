@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::command::{Command, CommandResponse};
 use serde::{Deserialize, Serialize};
 use store::sqlx::Row;

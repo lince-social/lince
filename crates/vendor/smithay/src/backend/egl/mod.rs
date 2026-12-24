@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod context, mod device, mod error, mod ffi.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 273.

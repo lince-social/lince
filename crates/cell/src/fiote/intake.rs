@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use chrono::{DateTime, FixedOffset};
 use fiote::config::Intake;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     collections::HashSet,
     panic::{AssertUnwindSafe, catch_unwind},

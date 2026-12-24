@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: type RendererSurfaceStateUserData, struct RendererSurfaceState, struct InnerBuffer, struct
 //   Buffer.
 // BeautifulRust (baseline lines):

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::{
     place::{Place, approximate, distance},
     visibility::{Bound, Condition, Data, Policy},

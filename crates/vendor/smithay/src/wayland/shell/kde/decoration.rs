@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: trait KdeDecorationHandler, struct KdeDecorationState, struct
 //   KdeDecorationManagerGlobalData, macro delegate_kde_decoration.
 // BeautifulRust (baseline lines):

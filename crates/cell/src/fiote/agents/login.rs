@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 pub(in crate::fiote) async fn start(agents: &Agents, record: &str) -> Result<String, String> {

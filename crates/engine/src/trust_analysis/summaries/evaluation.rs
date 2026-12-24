@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use nucleus::karma::canonical_hash;
 use recipes::EvaluationState;

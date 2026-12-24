@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{display_ref, facet, status_ref, title_ref};
 use serde_json::Value;
 use std::{

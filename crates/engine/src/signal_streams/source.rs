@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use futures::{SinkExt, StreamExt};
 use std::time::Duration;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[rust_sitter::grammar("lingua")]
 #[allow(
     clippy::module_inception,

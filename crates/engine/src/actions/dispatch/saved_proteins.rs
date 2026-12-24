@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{
     Action, ActionOutcome, ControlFlow, DispatchOutcome, Engine, EngineError, RecordKind,
     invalid_dispatch, validate_saved_protein_shape,

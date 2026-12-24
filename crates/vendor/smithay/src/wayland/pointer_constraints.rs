@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const VERSION, trait PointerConstraintsHandler, struct ConfinedPointer, struct
 //   LockedPointer.
 // BeautifulRust (baseline lines):

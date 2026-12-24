@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::BTreeSet;
 
 fn publication(source: &str) -> lingua::ProjectedDocument {

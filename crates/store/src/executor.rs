@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use sqlx::SqlitePool;
 
 use crate::StoreError;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use store::sqlx::{Sqlite, Transaction};
 

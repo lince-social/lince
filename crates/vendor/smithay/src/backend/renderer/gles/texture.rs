@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct GlesTexture, struct TextureSync, fn wait_for_syncpoint, struct GlesTextureInternal.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check SAFETY proof and trait invariants. Sites 135, 136.

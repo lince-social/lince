@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #![cfg(all(feature = "native", target_os = "linux"))]
 
 use std::time::{Duration, Instant};

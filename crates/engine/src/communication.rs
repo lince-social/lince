@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{DateTime, Utc};
 use nucleus::{Cause, NewFact, RecordKind};
 use serde_json::json;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use chrono::{DateTime, Utc};

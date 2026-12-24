@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::{Action, Capability, Description};
 
 const LEGACY_SAVE_SCRIPT: &str = r#"set -eu

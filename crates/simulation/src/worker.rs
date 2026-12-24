@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::io::{BufRead, Write};
 use std::path::Path;
 

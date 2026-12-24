@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use chacha20poly1305::{
     ChaCha20Poly1305,

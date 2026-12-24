@@ -1,5 +1,3 @@
-// non-lean-yet
-
 pub mod assistant;
 pub mod binary;
 pub mod communication;

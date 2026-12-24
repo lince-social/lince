@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{TimeDelta, Utc};
 use nucleus::{Cause, DecimalValue, NewFact};
 use store::{

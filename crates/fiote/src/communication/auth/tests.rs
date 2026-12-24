@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use chrono::{Duration as ChronoDuration, Utc};
 use openidconnect::{
     Audience, PrivateSigningKey, StandardClaims, SubjectIdentifier,

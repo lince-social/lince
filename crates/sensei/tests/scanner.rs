@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use sensei::rules::no_comments::findings_in;
 
 fn lines(source: &str) -> Vec<usize> {
@@ -151,11 +149,22 @@ fn stripping_twice_changes_nothing_the_second_time() {
 fn ordinary_comment_removal_preserves_literal_bytes_and_token_separation() {
     use sensei::rules::no_comments::strip_ordinary;
 
-    let source = "//! API docs\n// non-lean-yet\nlet/* space */name = r#\"a  \nb\"#; // drop\n";
+    let source = "//! API docs\nlet/* space */name = r#\"a  \nb\"#; // drop\n";
     assert_eq!(
         strip_ordinary(source),
-        "//! API docs\n// non-lean-yet\nlet name = r#\"a  \nb\"#;\n"
+        "//! API docs\nlet name = r#\"a  \nb\"#;\n"
     );
+}
+
+#[test]
+fn ordinary_comment_removal_keeps_attribution_and_drops_tracking_markers() {
+    use sensei::rules::no_comments::strip_ordinary;
+
+    let notices =
+        "// Copyright 2021 the Parley Authors\n// SPDX-License-Identifier: Apache-2.0 OR MIT\n";
+    let marker = "non-lean-yet";
+    let source = format!("{notices}// {marker}\nfn f() {{}}\n");
+    assert_eq!(strip_ordinary(&source), format!("{notices}fn f() {{}}\n"));
 }
 
 #[test]

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct InternalDrmDeviceFd, struct DrmDeviceFd, struct WeakDrmDeviceFd.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 92.

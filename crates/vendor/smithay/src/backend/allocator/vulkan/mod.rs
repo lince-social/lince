@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod format, enum Error, struct VulkanAllocator, struct VulkanImage.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 214, 241, 288, 344,

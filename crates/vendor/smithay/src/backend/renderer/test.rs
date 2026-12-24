@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: static CONTEXT_ID, struct DummyRenderer, enum DummyError, struct DummyFramebuffer.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 151.

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::Action;
 use simulation::scenario::{Event, Input};
 

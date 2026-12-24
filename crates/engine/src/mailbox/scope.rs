@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Engine, EngineError, sync::OpBatch};
 use serde::{Deserialize, Serialize};
 use serde_json::json;

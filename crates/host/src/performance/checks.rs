@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 
 #[cfg(feature = "backend")]

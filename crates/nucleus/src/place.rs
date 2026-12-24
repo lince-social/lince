@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::collections::{BinaryHeap, HashMap};
 
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::Description;
 use crate::input::{InputRequest, InputResponse};
 

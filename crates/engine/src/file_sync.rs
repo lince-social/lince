@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod directory;
 mod lingua;
 mod watch;

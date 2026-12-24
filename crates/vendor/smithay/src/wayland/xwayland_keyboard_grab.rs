@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: const MANAGER_VERSION, trait XWaylandKeyboardGrabHandler, struct XWaylandKeyboardGrab,
 //   struct XWaylandKeyboardGrabState.
 // BeautifulRust (baseline lines):

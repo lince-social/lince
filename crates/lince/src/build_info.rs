@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::io;
 
 pub fn print() -> io::Result<()> {

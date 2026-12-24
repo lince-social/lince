@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: type c32, type c64, const CACHELINE_ALIGN, trait Conj.
 // BeautifulRust (baseline lines):
 // - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites

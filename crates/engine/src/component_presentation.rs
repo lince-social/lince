@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::component::{ComponentState, Presentation};
 use serde::Deserialize;
 use tokio::sync::broadcast;

@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod wm_base, mod positioner, mod surface.
 // BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 

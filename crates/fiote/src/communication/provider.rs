@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use async_trait::async_trait;
 use futures::StreamExt;
 use genai::chat::{

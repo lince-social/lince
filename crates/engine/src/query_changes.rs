@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use tokio::sync::watch;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

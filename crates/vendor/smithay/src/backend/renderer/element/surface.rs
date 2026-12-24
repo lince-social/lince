@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: fn render_elements_from_surface_tree, enum WaylandSurfaceTexture, struct
 //   WaylandSurfaceRenderElement.
 // BeautifulRust (baseline lines):

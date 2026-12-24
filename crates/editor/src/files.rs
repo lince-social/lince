@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     ffi::OsString,
     io::{Read, Write},

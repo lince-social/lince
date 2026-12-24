@@ -1,5 +1,3 @@
-// non-lean-yet
-
 #[derive(Clone, Debug)]
 pub struct Formula(Vec<Instruction>);
 

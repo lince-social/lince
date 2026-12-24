@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct XSettings, struct Setting, enum Value, fn pad.
 // BeautifulRust (baseline lines):
 // - [review: allow_attributes_without_reason] Check MSRV and give intentional suppressions a

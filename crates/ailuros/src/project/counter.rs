@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use lince_firmware_build::mcu::{self, Access, Mcu, Stop};
 use lince_mixed_signal::{
     behavior::{self, Analysis, Definition, Inputs, OccurrenceKey, Origin, Supplied},

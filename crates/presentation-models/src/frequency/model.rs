@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::karma::{
     Cadence, CanonicalHash, DurationBinding, FrequencyAst, FrequencyCadenceAst, Slug, TimestampMs,
 };

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{
     collections::VecDeque,
     sync::{

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::Engine;
 use engine::directory::{self, MAX_PUBLIC_CELLS, PublicRecord};
 use engine::roster::{CellEntry, Roster, SignedRoster, full_capabilities};

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::actions::{Action, TransferReservePoint};
 use nucleus::simulation::{CheckDefinition, Predicate, Refusal};
 

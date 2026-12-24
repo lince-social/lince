@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct CursorShapeManagerState, struct CursorShapeDeviceUserData, enum
 //   CursorShapeDeviceUserDataInner, fn shape_to_cursor_icon.
 // BeautifulRust (baseline lines):

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use nucleus::vocabulary::{DEFAULT_VOCABULARY_UID, TOPOS_UID};
 use store::Store;
 

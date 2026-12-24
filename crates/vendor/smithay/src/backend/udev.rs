@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct UdevBackend, enum UdevEvent, fn primary_gpu, fn all_gpus.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 197.

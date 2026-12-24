@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod matching;
 use crate::{Engine, EngineError, trust::Signer};
 use nucleus::trust_analysis::{Identity, contacts::Document};

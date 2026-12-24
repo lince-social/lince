@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: struct LockedClientObjsIter, fn new_locked_obj_iter_from_vec, fn new_locked_obj_iter.
 // BeautifulRust (baseline lines):
 // - [review: §8 Unsafe] Check local SAFETY proof against the operation. Sites 29.

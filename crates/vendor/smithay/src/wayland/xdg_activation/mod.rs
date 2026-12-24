@@ -1,4 +1,3 @@
-// non-lean-yet
 // Scope: mod dispatch, struct XdgActivationToken, struct XdgActivationTokenData, struct
 //   XdgActivationState.
 // BeautifulRust (baseline lines):

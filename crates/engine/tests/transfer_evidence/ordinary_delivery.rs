@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::published_events::action;
 use super::*;
 use nucleus::transfer::{

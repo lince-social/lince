@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{collections::BTreeSet, path::Path};
 
 use rust_sitter::tree_sitter::Node;

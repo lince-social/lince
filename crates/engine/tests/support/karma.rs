@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::{
     Engine,
     roster::{CellEntry, ROOT_KEY_ID},

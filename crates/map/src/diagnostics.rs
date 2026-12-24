@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::sync::{
     Mutex, OnceLock, Weak,
     atomic::{AtomicBool, AtomicU64, Ordering},

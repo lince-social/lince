@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use crate::{Direction, OutputId, Rectangle};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

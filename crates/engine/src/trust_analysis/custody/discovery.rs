@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::super::serving::AuthorityStamp;
 use super::*;
 use nucleus::trust_analysis::discovery::{Header, Question};

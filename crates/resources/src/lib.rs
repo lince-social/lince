@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod archive;
 mod http;
 pub use http::HttpFile;

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use std::{env::var_os, path::PathBuf, process::Stdio, time::Duration};
 
 use serde::{Deserialize, Serialize};

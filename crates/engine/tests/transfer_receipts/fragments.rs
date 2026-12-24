@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::history::reader;
 use super::*;
 use serde_json::Value;

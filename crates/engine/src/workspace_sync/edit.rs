@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use super::*;
 use protein::authority::Property;
 

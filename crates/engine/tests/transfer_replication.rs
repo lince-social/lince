@@ -1,5 +1,3 @@
-// non-lean-yet
-
 use engine::{Engine, sync::OpBatch, trust::Signer};
 use nucleus::{Cause, CauseKind, NewFact, RecordKind};
 

@@ -1,5 +1,3 @@
-// non-lean-yet
-
 mod data;
 
 use std::collections::BTreeSet;

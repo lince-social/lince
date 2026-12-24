@@ -44,6 +44,7 @@ def interval(temp, measured):
                                 target_ns=target, ms=ms, presented_ns=presented))
             if late:
                 misses.append(dict(serial=seq+1, late=True, covers_input=seq, target_vblank=target,
+                                   cpu_ns=1_000_000, gpu_total_ns=42,
                                    t_latch=start+1, t_inputs=start+3, t_built=start+4,
                                    t_submitted=start+5, t_gpu_done=done, t_presented=presented))
         entry.update(events=175, jobs=0, presses=200, render=dict(
@@ -223,6 +224,23 @@ class PaintedWorkspace(unittest.TestCase):
             press[key] = old
         frames["misses"][0]["t_gpu_done"] += 1
         self.reject("unmatched")
+
+    def test_late_frame_without_a_press_still_needs_its_own_clocks_and_costs(self):
+        frames = self.entry["frames"]
+        miss = frames["misses"][0]
+        i = miss["serial"] - 1
+        # Both button replies landed in the next frame. This late redraw
+        # has no press whose timestamps could expose a corrupt record.
+        frames["presses"][i].update(dict(frames["presses"][i+1], seq=i))
+        self.assertEqual(compare(self.warm, self.mixed, True)["state"], "compared")
+        for key, value in (("t_latch", miss["t_inputs"] + 1),
+                           ("t_built", miss["t_submitted"] + 1),
+                           ("cpu_ns", miss["cpu_ns"] + 1),
+                           ("gpu_total_ns", miss["gpu_total_ns"] + 1)):
+            with self.subTest(key=key):
+                old, miss[key] = miss[key], value
+                self.reject("late frame")
+                miss[key] = old
 
     def test_consistently_malformed_identities_and_open_issues_cannot_qualify(self):
         for key in ("candidate_sha256", "baseline_sha256"):

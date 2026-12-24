@@ -75,7 +75,7 @@ pub enum MissReason {
     None,
     /// The Stage latched or composed too late.
     CpuLate,
-    /// The GPU finished after the target although the frame was submitted in time.
+    /// Submitted in time, but Stage had not observed GPU completion by the target.
     GpuLate,
     /// Content had not answered (not produced by this package).
     ContentLate,
@@ -142,7 +142,10 @@ pub struct FrameRec {
     /// Highest Content turn whose transaction this frame contains.
     pub covers_turn: u64,
     pub target_vblank: Ns,
-    /// Frame class at latch: 0 partial, 1 full flat, 2 spatial.
+    /// Last scheduled start and predicted class before draining the final replies.
+    pub t_scheduled: Ns,
+    pub armed_class: u8,
+    /// Actual draw class: 0 partial, 1 full flat, 2 spatial.
     pub class: u8,
     /// Flat governor tier the frame was drawn at.
     pub tier: u8,
@@ -159,6 +162,7 @@ pub struct FrameRec {
     pub t_submitted: Ns,
     /// Handed to the host (present / commit).
     pub t_committed: Ns,
+    /// Stage observation of completion, including notification and wake-up delay.
     pub t_gpu_done: Ns,
     /// The host took the frame at its vblank (page flip, or the host compositor's latch).
     pub t_flip: Ns,
@@ -187,6 +191,22 @@ pub struct FrameRec {
     /// idle frame alone is no evidence that the output missed a deadline.
     pub continuous: bool,
     pub why: MissReason,
+}
+
+impl FrameRec {
+    /// Classify an already missed presentation. A short composition can
+    /// still have started after the target if its timer was serviced late.
+    pub(crate) fn miss_reason(&self, cpu_budget: Ns) -> MissReason {
+        if self.t_gpu_done != 0 && self.t_gpu_done <= self.target_vblank {
+            MissReason::KernelLate
+        } else if self.t_submitted > self.target_vblank
+            || self.t_submitted.saturating_sub(self.t_latch) > cpu_budget
+        {
+            MissReason::CpuLate
+        } else {
+            MissReason::GpuLate
+        }
+    }
 }
 
 /// Overwrite-oldest ring.
@@ -386,6 +406,26 @@ impl Summary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_the_target_before_submission_is_not_a_gpu_delay() {
+        let mut frame = FrameRec {
+            target_vblank: 100,
+            t_scheduled: 80,
+            t_latch: 105,
+            t_submitted: 106,
+            t_gpu_done: 107,
+            ..FrameRec::default()
+        };
+        assert_eq!(frame.miss_reason(10), MissReason::CpuLate);
+        frame.t_latch = 80;
+        frame.t_submitted = 95;
+        assert_eq!(frame.miss_reason(10), MissReason::CpuLate);
+        frame.t_submitted = 90;
+        assert_eq!(frame.miss_reason(10), MissReason::GpuLate);
+        frame.t_gpu_done = 100;
+        assert_eq!(frame.miss_reason(10), MissReason::KernelLate);
+    }
 
     #[test]
     fn ring_overwrites_the_oldest() {

@@ -102,6 +102,10 @@ fn loaded_meter_burst_keeps_every_turn_and_the_timed_release() {
             "turn {change}: {volts} vs {want}"
         );
         assert_eq!(run.backlog(), target - run.now());
+        // The two halves share a group. Count one solve for each turn,
+        // plus the supply press and its release once the clock reaches it.
+        let solves = wired(&run.wiring).control_solves;
+        assert_eq!(solves, change + 2 + u64::from(pending.is_empty()));
         let oldest = pending.first().map(|s| wall.get().saturating_sub(s.time));
         if change % 10 == 9 {
             run.shown();
@@ -114,6 +118,7 @@ fn loaded_meter_burst_keeps_every_turn_and_the_timed_release() {
         observations.push(serde_json::json!({
             "turn":change+1, "position":position, "volts":volts,
             "applied_ns":run.now(), "backlog_ns":run.backlog(),
+            "control_solves":solves,
             "oldest_pending_ns":oldest, "displayed_age_ns":age,
         }));
     }
@@ -128,6 +133,7 @@ fn loaded_meter_burst_keeps_every_turn_and_the_timed_release() {
     assert_eq!(run.authority.pending().count(), 0);
     let journal: Vec<_> = run.authority.journal().cloned().collect();
     assert_eq!(journal.len(), 102);
+    assert_eq!(wired(&run.wiring).control_solves, 102);
     assert_eq!(journal[0], press);
     assert_eq!(journal[1..1 + held], applied[..held]);
     assert_eq!(journal[1 + held].stamp, release);

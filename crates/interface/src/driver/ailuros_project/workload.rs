@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
+use crate::driver::trials::Version;
 use crate::driver::workflow_record::{Accounted, Accounting};
 
 #[cfg(feature = "measure")]
@@ -282,6 +283,18 @@ pub(crate) fn check(
     instrumented: bool,
     painted: bool,
 ) {
+    check_version(case, result, instrumented, painted, Version::Candidate);
+}
+
+/// The parent selects the executable. A child with missing counters cannot
+/// declare itself the baseline to bypass the current audit.
+pub(crate) fn check_version(
+    case: &crate::driver::case::Case,
+    result: &mut Value,
+    instrumented: bool,
+    painted: bool,
+    version: Version,
+) {
     use crate::driver::case::Step;
 
     if result["passed"] != true {
@@ -330,7 +343,7 @@ pub(crate) fn check(
                 background["edges"], background["timer_events"], background["sim_ns"]
             ));
         }
-        if id == "ailuros.meter-response" && let Err(reason) = meter::verify(row, instrumented) {
+        if id == "ailuros.meter-response" && let Err(reason) = meter::verify(row, instrumented, version) {
             let meter = &row["meter"];
             let hundred = |xs: &Value| xs.as_array().is_some_and(|xs| xs.len() == 100);
             if meter["first_divergence"].is_number()

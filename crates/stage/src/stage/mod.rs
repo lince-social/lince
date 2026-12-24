@@ -64,7 +64,7 @@ use crate::gpu::{
 use crate::host::{Host, HostEvent, OutputDesc};
 use crate::input::InputClass;
 #[cfg(feature = "measure")]
-use crate::measure::{FrameRec, InputRec, MissReason, Ring};
+use crate::measure::{FrameRec, InputRec, Ring};
 use crate::present::clock::{
     ArmCtx, ClockState, FrameClass, FrameClock, GpuQueue, TimerAction, look_ahead,
 };
@@ -488,7 +488,7 @@ impl OutputState {
     /// repaints until full redraws are missing their GPU deadlines.
     fn ready_pixels(&self, turn: u64, class: FrameClass) -> bool {
         turn > self.flipped_turn
-            || (self.repeats(turn) && self.clock.lead.full_redraw_pressure(class))
+            || (self.repeats(turn) && self.clock.lead.reuse_redraw_slack(class))
     }
 
     /// Preserve an unanswered button's original coalescing window.
@@ -2053,22 +2053,15 @@ impl<H: Host> Stage<H> {
     #[cfg(feature = "measure")]
     fn presented_records(&mut self, o: usize, serial: u64, ts: Ns, late: Option<bool>) {
         let out = &mut self.outputs[o];
-        let mut cpu_p95 = out.clock.lead.cpu_p95;
+        let cpu_p95 = out.clock.lead.cpu_p95;
         let safety = out.clock.lead.safety_ns as u64;
         if let Some(rec) = out.recs.find_recent_mut(32, |r| r.serial == serial) {
             rec.t_presented = ts;
             let late = late.unwrap_or(false);
             rec.late = late;
             if late {
-                cpu_p95[0] = cpu_p95[(rec.class as usize).min(2)];
-                let cpu_budget = (cpu_p95[0] as u64 + safety / 2).max(1_000_000);
-                rec.why = if rec.t_gpu_done != 0 && rec.t_gpu_done <= rec.target_vblank {
-                    MissReason::KernelLate
-                } else if rec.t_submitted > rec.t_latch + cpu_budget {
-                    MissReason::CpuLate
-                } else {
-                    MissReason::GpuLate
-                };
+                let cpu = u64::from(cpu_p95[(rec.class as usize).min(2)]);
+                rec.why = rec.miss_reason((cpu + safety / 2).max(1_000_000));
             }
         }
         for rec in self.pending_inputs.iter_mut() {
@@ -3870,6 +3863,25 @@ mod tests {
         button.sent(1, ctx.now);
         out.damage.add_full();
         assert_eq!(out.ready_turn(&ctx, action, 37, button), action);
+        // After the first missed full redraw, a follow-up scroll can use
+        // the remaining time without waiting for the safety margin to max out.
+        let initial = out.clock.clone();
+        out.clock.lead.record_flip(true);
+        out.clock.lead.record_late_gpu(FrameClass::Partial, 6_700_000);
+        assert_eq!(out.ready_turn(&ctx, action, 37, button), action);
+        out.clock.lead.record_late_gpu(ctx.class, 6_700_000);
+        assert_eq!(
+            out.ready_turn(&ctx, action, 37, button),
+            TimerAction::Set(ctx.now + P / 4)
+        );
+        assert_eq!(out.clock.target(), target);
+        assert!(!out.ready_pixels(37, FrameClass::Partial));
+        assert!(!out.ready_pixels(37, FrameClass::Spatial));
+        for _ in 0..60 {
+            out.clock.lead.record_gpu(ctx.class, 1_000_000);
+        }
+        assert!(!out.ready_pixels(37, ctx.class));
+        out.clock = initial;
         for _ in 0..4 {
             out.clock.lead.record_flip(true);
         }

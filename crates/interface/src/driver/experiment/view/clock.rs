@@ -251,6 +251,8 @@ struct Wiring {
     now: Time,
     /// Steps the solver took for the groups of this run, every advance counted.
     steps: u64,
+    /// Accepted group solves at an input stamp, separate from integration steps.
+    control_solves: u64,
 }
 
 /// Where a control lands: one group's own port, or every element a part's model makes.
@@ -275,6 +277,7 @@ struct Circuit {
 struct Saved {
     now: Time,
     base: Time,
+    control_solves: u64,
     groups: Vec<Snapshot>,
     accepted: BTreeMap<String, Value>,
     updates: usize,
@@ -353,6 +356,7 @@ impl Stepping for Circuit {
             Saved {
                 now: wiring.now,
                 base: wiring.base,
+                control_solves: wiring.control_solves,
                 accepted: wiring.accepted.clone(),
                 updates: wiring.updates.len(),
                 groups: wiring
@@ -383,6 +387,7 @@ impl Stepping for Circuit {
         }
         wiring.now = saved.now;
         wiring.base = saved.base;
+        wiring.control_solves = saved.control_solves;
         wiring.accepted.clone_from(&saved.accepted);
         wiring.updates.truncate(saved.updates);
         Ok(())
@@ -456,7 +461,7 @@ impl Stepping for Knob {
             return Err(StepError::NoSuchPort(port));
         };
         let mut values=Vec::new();
-        match route {
+        let solves = match route {
             &Route::Port(at, inner) => {
                 let group = wiring.groups.get(at).ok_or(StepError::NoSuchPort(port))?;
                 Stepping::set_input(&mut *held(group), inner, value).map_err(|e| match e {
@@ -466,6 +471,7 @@ impl Stepping for Knob {
                     other => other,
                 })?;
                 wiring.accepted.insert(self.name.clone(), value);
+                1
             }
             Route::Model(turn) => {
                 if let Value::Real(x) = value
@@ -494,6 +500,7 @@ impl Stepping for Knob {
                 }
                 // Keep every involved group locked, in the same order as the
                 // clock. Each group solves once and a refusal restores all.
+                let solves = batches.len() as u64;
                 {
                     let mut locked = Vec::new();
                     for (index, changes) in batches {
@@ -510,8 +517,10 @@ impl Stepping for Knob {
                     }
                 }
                 wiring.accepted = proposed;
+                solves
             }
-        }
+        };
+        wiring.control_solves = wiring.control_solves.saturating_add(solves);
         wiring.updates.push(Update{name:self.name.clone(),setting:value,values});
         Ok(())
     }
@@ -830,12 +839,17 @@ impl Run {
         self.shown();
         let accepted = self.latency.pending()?;
         let written = (self.wall)();
-        meter::solved(accepted, || meter::Answer {
-            volts,
-            simulation_ns: self.now(),
-            steps: wired(&self.wiring).steps,
-            backlog_ns: self.backlog,
-            due_ns: self.shown_due(),
+        meter::solved(accepted, || {
+            let simulation_ns = self.now();
+            let wiring = wired(&self.wiring);
+            meter::Answer {
+                volts,
+                simulation_ns,
+                steps: wiring.steps,
+                control_solves: wiring.control_solves,
+                backlog_ns: self.backlog,
+                due_ns: self.shown_due(),
+            }
         });
         self.latency.drawn(written)
     }
@@ -858,7 +872,10 @@ impl Run {
             return "no circuit on the clock yet".to_owned();
         }
         let wall = (self.wall)();
-        let steps = wired(&self.wiring).steps;
+        let (steps, solves) = {
+            let wiring = wired(&self.wiring);
+            (wiring.steps, wiring.control_solves)
+        };
         let age = match (self.shown_due(), &self.paused) {
             (_, Some(_)) => "paused: the reading shown is the clock's, which stands".to_owned(),
             (Some(due), None) => format!("reading shown {} old", ms(wall.saturating_sub(due))),
@@ -877,7 +894,7 @@ impl Run {
             " · keeping up with the wall clock".to_owned()
         };
         format!(
-            "wall {} · simulation {} · {steps} solver step(s) · {age}{state}",
+            "wall {} · simulation {} · {steps} solver step(s) · {age} · {solves} control solve(s){state}",
             seconds(wall.saturating_sub(self.started)),
             seconds(self.authority.now())
         )
@@ -1703,6 +1720,7 @@ mod tests {
             assert_eq!(sample.occurrence, "R2 resistance · gesture 1");
         }
         close(reading(&live), 5. * 2000. / 3000., "R2 at 2 kΩ");
+        assert_eq!(wired(&run.wiring).control_solves, 3);
         let journal = run.journal(16);
         assert!(
             journal.contains(
@@ -1714,6 +1732,7 @@ mod tests {
         // A value the element cannot take is refused at its stamp; the circuit stays as it was.
         wall.set(4 * MS);
         assert!(run.apply("R2 resistance", Value::Real(-5.), TYPED).is_err());
+        assert_eq!(wired(&run.wiring).control_solves, 3);
         close(reading(&live), 5. * 2000. / 3000., "the refused value changed nothing");
 
         // The supply's setpoint, typed: a gesture of one sample.
@@ -2095,6 +2114,7 @@ mod tests {
             }));
         }
         assert!(run.apply(name, Value::Real(0.25), TYPED).is_err());
+        assert_eq!(wired(&run.wiring).control_solves, 1, "refused batch");
         assert_eq!((state(), run.batches(), run.setting(name)), before);
         assert_eq!(run.inputs(&live).unwrap().len(), 1);
         close(reading(&live), 3., "retained 750 Ω + 750 Ω");
@@ -2133,6 +2153,7 @@ mod tests {
         run.apply("R2 position", Value::Real(0.75), TYPED)
             .expect("inside 0.01–0.99");
         close(reading(&live), 3., "R2 at 1500 Ω");
+        assert_eq!(wired(&run.wiring).control_solves, 2, "one solve per turn, not per half");
         let journal = run.journal(16);
         assert!(
             journal.contains("0.001000000 s · µ0 · typed entry · R2 position = 0.25"),

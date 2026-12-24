@@ -2455,8 +2455,8 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
                 competing.extend(super::cost::competing_jobs());
                 result["cache_state"] = json!(started_with);
                 result["temperature"] = json!(o.temperature.word());
-                super::ailuros_project::workload::check(
-                    case, &mut result, o.instrumented, o.host == DriveHost::Headless,
+                super::ailuros_project::workload::check_version(
+                    case, &mut result, o.instrumented, o.host == DriveHost::Headless, version,
                 );
                 result["directory"] = json!(run);
                 if version == super::trials::Version::Candidate && first.is_none() {

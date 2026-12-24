@@ -56,8 +56,9 @@ def check_room(room, label):
 def check_frames(entry, label, instrumented):
     on, late, unknown = (entry[key] for key in ("on_time", "late", "unknown"))
     count = on + late
-    require(on > 0 and late >= 0 and unknown == 0 and on * 100 >= 99 * count,
-            f"{label}: missing or late callbacks")
+    require(all(type(n) is int for n in (on, late, unknown))
+            and on > 0 and late >= 0 and unknown == 0 and on * 100 >= 99 * count,
+            f"{label}: missing or late callbacks ({on} on time, {late} late, {unknown} unknown)")
     if not instrumented:
         require(all(entry.get(k) is None for k in ("events", "jobs", "presses", "frames")),
                 f"{label}: counters present in the uninstrumented cross-check")
@@ -89,6 +90,15 @@ def check_frames(entry, label, instrumented):
     median = statistics.median(cpu)
     require(median <= 1 and math.isclose(median, f["stage_cpu_p50_ms"]),
             f"{label}: Stage median is {median} ms")
+    # A late repaint need not answer a button. Match its clocks and costs
+    # against the same frame in the ordered samples even if no press names it.
+    for i, serial in enumerate(f["serials"]):
+        if serial in misses:
+            m = misses[serial]
+            require(0 < m["t_latch"] <= m["t_inputs"] <= m["t_built"] <= m["t_submitted"]
+                    and m["cpu_ns"] == render["stage_cpu_ns"][i]
+                    and m["gpu_total_ns"] == render["gpu_ns"][i],
+                    f"{label}: inconsistent clocks or costs for late frame {serial}")
     presses = f["presses"]
     require(len(presses) == len({p["seq"] for p in presses}) == 200,
             f"{label}: missing or duplicated presses")

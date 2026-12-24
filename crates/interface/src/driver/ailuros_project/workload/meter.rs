@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::driver::trials::Version;
+
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static METER: Mutex<Vec<Reading>> = Mutex::new(Vec::new());
 
@@ -14,6 +16,7 @@ pub(crate) struct Answer {
     pub volts: f64,
     pub simulation_ns: u64,
     pub steps: u64,
+    pub control_solves: u64,
     pub backlog_ns: u64,
     /// The wall instant represented by the simulated sample, if the run is paced.
     pub due_ns: Option<u64>,
@@ -117,7 +120,7 @@ fn expected_volts(index: usize) -> f64 {
 /// Check the evidence returned by each child process, including the baseline.
 /// Recompute rank 95 from the display's integer times. Allow less than half
 /// a nanosecond of rounding when reading the millisecond fields back from JSON.
-pub(super) fn verify(row: &Value, instrumented: bool) -> Result<(), &'static str> {
+pub(super) fn verify(row: &Value, instrumented: bool, version: Version) -> Result<(), &'static str> {
     let meter = &row["meter"];
     let matches_ns = |ms: &Value, ns: u64| {
         ms.as_f64().is_some_and(|v| (v * 1e6 - ns as f64).abs() < 0.5)
@@ -143,8 +146,19 @@ pub(super) fn verify(row: &Value, instrumented: bool) -> Result<(), &'static str
     }
     let mut simulation = 0;
     let mut steps = 0;
+    let mut origin = None;
+    // The recipe waits for each presentation before entering the next setting.
+    // Even without counters the 100 disjoint waits must fit in the interval.
+    let mut remaining = end - previous;
+    let require_solves = version == Version::Candidate
+        || samples.iter().any(|s| s.get("control_solves").is_some());
+    let mut solves: Option<u64> = None;
     for (i, (shown, sample)) in display.iter().zip(samples).enumerate() {
         let ns = shown.as_u64().ok_or("missing displayed latency")?;
+        if ns == 0 || ns >= remaining {
+            return Err("display waits cannot fit in the meter interval");
+        }
+        remaining -= ns;
         if !matches_ns(&sample["ms"], ns) {
             return Err("sample differs from the display");
         }
@@ -159,10 +173,27 @@ pub(super) fn verify(row: &Value, instrumented: bool) -> Result<(), &'static str
         let presented = time("presented_ns")?;
         let now = time("simulation_ns")?;
         let solved = time("solver_steps")?;
+        // The continuously running divider has a single wall-to-simulation
+        // offset. The value already existed when the meter text was written.
+        let due = presented.checked_sub(time("displayed_age_ns")?)
+            .ok_or("impossible displayed age")?;
+        let offset = i128::from(due) - i128::from(now);
+        if due > written || origin.replace(offset).is_some_and(|prior| prior != offset) {
+            return Err("displayed age disagrees with the simulation clock");
+        }
+        // The frozen comparison predates group counts. Once recorded, require
+        // them on every sample, including the last one beyond the p95 rank.
+        if require_solves {
+            let count = time("control_solves")?;
+            if count == 0 || solves.replace(count).is_some_and(|prior| prior.checked_add(1) != Some(count)) {
+                return Err("expected one group solve per knob change");
+            }
+        }
         if time("index")? != i as u64 + 1 || previous > accepted || accepted > acknowledged
             || acknowledged > written || written > presented || presented >= end
             || presented - accepted != ns || now < simulation || solved < steps
-            || time("displayed_age_ns")? > presented || !sample["backlog_ns"].is_u64()
+            || !sample["backlog_ns"].is_u64()
+            || sample["expected_v"].as_f64().is_none_or(|v| (v - expected_volts(i)).abs() > 1e-12)
             || sample["volts"].as_f64().is_none_or(|v| (v - expected_volts(i)).abs() > 0.001)
         {
             return Err("out-of-order or incorrect audited reading");
@@ -201,18 +232,23 @@ fn summarize(samples: &[Reading]) -> Value {
         let age = value.and_then(|s| sample.presented?.1.checked_sub(s.due_ns?));
         let valid = value.is_some_and(|s| {
             (s.volts - expected).abs() <= 0.001 && age.is_some()
-                && previous.is_none_or(|(t, steps)| s.simulation_ns >= t && s.steps >= steps)
+                && s.control_solves > 0
+                && previous.is_none_or(|(t, steps, solves): (u64, u64, u64)| {
+                    s.simulation_ns >= t && s.steps >= steps
+                        && solves.checked_add(1) == Some(s.control_solves)
+                })
         });
         if !valid || !ordered {
             first_divergence.get_or_insert(n + 1);
         }
-        previous = value.map(|s| (s.simulation_ns, s.steps));
+        previous = value.map(|s| (s.simulation_ns, s.steps, s.control_solves));
         raw.push(json!({
             "index": n + 1, "accepted_ns": start, "acknowledged_ns": sample.acknowledged,
             "written_ns": sample.presented.map(|p| p.0),
             "presented_ns": sample.presented.map(|p| p.1), "ms": ms,
             "expected_v": expected, "volts": value.map(|s| s.volts),
             "simulation_ns": value.map(|s| s.simulation_ns),
+            "control_solves": value.map(|s| s.control_solves),
             "solver_steps": value.map(|s| s.steps), "backlog_ns": value.map(|s| s.backlog_ns),
             "displayed_age_ns": age,
         }));
@@ -231,6 +267,10 @@ fn summarize(samples: &[Reading]) -> Value {
 mod tests {
     use super::*;
 
+    fn verify_candidate(row: &Value, instrumented: bool) -> Result<(), &'static str> {
+        verify(row, instrumented, Version::Candidate)
+    }
+
     #[test]
     fn both_builds_report_the_actual_display_series_and_refuse_mismatches() {
         let mut data = vec![15_000_000; 100];
@@ -239,16 +279,26 @@ mod tests {
         assert!(row["events"].is_null() && row["presses"].is_null());
         assert_eq!(row["meter"]["p95_ms"], 15.);
         assert_eq!(row["meter"]["passed"], true);
-        assert_eq!(verify(&row, false), Ok(()));
-        assert!(verify(&row, true).is_err());
+        assert_eq!(verify_candidate(&row, false), Ok(()));
+        assert!(verify_candidate(&row, true).is_err());
         let mut changed = row.clone();
+        changed["t1_ns"] = json!(1_500_000_001);
+        assert!(verify_candidate(&changed, false).is_err(), "the last flip must precede the end");
+        let mut corrupted = data.clone();
+        for impossible in [0, u64::MAX] {
+            corrupted[99] = impossible;
+            let mut short = row.clone();
+            compare_display(&mut short, &corrupted, None);
+            assert!(verify_candidate(&short, false).is_err(), "a fast p95 cannot excuse an impossible wait");
+        }
+        changed = row.clone();
         changed["meter"]["display_ns"][0] = json!(15_000_001);
-        assert!(verify(&changed, false).is_err());
+        assert!(verify_candidate(&changed, false).is_err());
         let mut boundary = vec![15_000_000; 100];
         boundary[..6].fill(100_000_000);
         compare_display(&mut changed, &boundary, None);
         changed["meter"]["passed"] = json!(true);
-        assert!(verify(&changed, false).is_err(), "100 ms is outside the target");
+        assert!(verify_candidate(&changed, false).is_err(), "100 ms is outside the target");
         row["instrumentation"] = json!("on");
         compare_display(&mut row, &data, None);
         assert_eq!(row["meter"]["display_agrees"], true);
@@ -270,6 +320,7 @@ mod tests {
                     volts: if n % 2 == 1 { 1.052632 } else { 3.157895 },
                     simulation_ns: n * 200_000_000,
                     steps: 3 * n,
+                    control_solves: n,
                     backlog_ns: 800,
                     due_ns: Some(n * 200_000_000 - 800),
                 }),
@@ -285,23 +336,36 @@ mod tests {
         });
         let display: Vec<u64> = (1..=100).map(|n| n * 1_000_000).collect();
         compare_display(&mut row, &display, None);
-        assert_eq!(verify(&row, true), Ok(()));
+        assert_eq!(verify_candidate(&row, true), Ok(()));
+        let mut missing = row.clone();
+        for sample in missing["meter"]["samples"].as_array_mut().unwrap() {
+            sample.as_object_mut().unwrap().remove("control_solves");
+        }
+        assert!(verify_candidate(&missing, true).is_err());
+        assert_eq!(verify(&missing, true, Version::Baseline), Ok(()));
+        missing["meter"]["samples"][0]["control_solves"] = json!(1);
+        assert!(verify(&missing, true, Version::Baseline).is_err());
         for key in ["samples", "display_ns", "shown", "p95_ms", "display_agrees"] {
             let mut incomplete = row.clone();
             incomplete["meter"].as_object_mut().unwrap().remove(key);
-            assert!(verify(&incomplete, true).is_err(), "missing {key}");
+            assert!(verify_candidate(&incomplete, true).is_err(), "missing {key}");
         }
         for (key, value) in [
             ("volts", json!(3.157895)), ("written_ns", json!(0)), ("solver_steps", json!(0)),
+            ("expected_v", json!(0.)), ("displayed_age_ns", json!(5_000_801)),
+            ("simulation_ns", json!(1_000_000_001)), ("control_solves", json!(4)),
             ("presented_ns", json!(1_005_000_001)), ("index", json!(4)), ("ms", json!(4.)),
         ] {
             let mut changed = row.clone();
             changed["meter"]["samples"][4][key] = value;
-            assert!(verify(&changed, true).is_err(), "changed {key}");
+            assert!(verify_candidate(&changed, true).is_err(), "changed {key}");
         }
         row["t1_ns"] = json!(20_100_000_000u64);
-        assert!(verify(&row, true).is_err(), "the end is exclusive");
+        assert!(verify_candidate(&row, true).is_err(), "the end is exclusive");
         let correct = entries[4].answer;
+        entries[4].answer.as_mut().unwrap().control_solves = 4;
+        assert_eq!(summarize(&entries)["passed"], false);
+        entries[4].answer = correct;
         entries[4].answer.as_mut().unwrap().volts = 3.157895;
         let wrong = summarize(&entries);
         assert_eq!(wrong["passed"], false);

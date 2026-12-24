@@ -120,6 +120,10 @@ fn frame_counts() -> FrameCounts {
 #[derive(Clone, Copy)]
 struct FrameTiming {
     #[cfg(feature = "measure")]
+    scheduled: Ns,
+    #[cfg(feature = "measure")]
+    armed_class: u8,
+    #[cfg(feature = "measure")]
     cpu_start: Ns,
     #[cfg(feature = "measure")]
     inputs: Ns,
@@ -691,7 +695,8 @@ impl<H: Host> Stage<H> {
         self.ensure_stage_arena();
         let ClockState::Armed {
             target: target_vblank,
-            ..
+            latch: _scheduled,
+            class: _armed_class,
         } = self.outputs[o].clock.state
         else {
             return;
@@ -733,6 +738,10 @@ impl<H: Host> Stage<H> {
 
         self.on_mail();
         let timing = FrameTiming {
+            #[cfg(feature = "measure")]
+            scheduled: _scheduled,
+            #[cfg(feature = "measure")]
+            armed_class: _armed_class as u8,
             #[cfg(feature = "measure")]
             cpu_start,
             #[cfg(feature = "measure")]
@@ -1243,6 +1252,8 @@ impl<H: Host> Stage<H> {
             covers_input: self.covers_input,
             covers_turn: self.covers_turn,
             target_vblank,
+            t_scheduled: timing.scheduled,
+            armed_class: timing.armed_class,
             class: class as u8,
             tier: spatial_tier.unwrap_or(out.governor.tier),
             target_age: acquired.image.age,
@@ -1447,6 +1458,8 @@ impl<H: Host> Stage<H> {
             covers_input: self.covers_input,
             covers_turn: self.covers_turn,
             target_vblank,
+            t_scheduled: timing.scheduled,
+            armed_class: timing.armed_class,
             class: FrameClass::Partial as u8,
             tier: 0,
             target_age: 0,
@@ -2085,6 +2098,8 @@ impl<H: Host> Stage<H> {
             covers_input: self.covers_input,
             covers_turn: self.covers_turn,
             target_vblank,
+            t_scheduled: timing.scheduled,
+            armed_class: timing.armed_class,
             class: FrameClass::Partial as u8,
             tier: 0,
             target_age: 0,

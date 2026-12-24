@@ -122,6 +122,12 @@ fn stepped_a_period_at_a_time_every_frame_completes_and_flips_at_its_time() {
         table(recs)
     );
     for (i, r) in recs.iter().enumerate() {
+        assert!(
+            r.t_scheduled >= c0 && r.t_scheduled <= r.t_latch && r.t_scheduled <= r.target_vblank,
+            "frame {} has an inconsistent scheduled start\n{}",
+            r.serial,
+            table(recs)
+        );
         assert_eq!(
             r.t_gpu_done - r.t_submitted,
             GPU,

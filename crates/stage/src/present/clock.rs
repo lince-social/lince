@@ -200,8 +200,16 @@ impl LeadEstimator {
         measured.max(governor_predicted)
     }
 
+    /// Reuse an existing latch window as soon as a full redraw has missed,
+    /// while that miss still contributes to the lead. Only sustained pressure
+    /// can extend this beyond the normal history or change the lead itself.
+    pub(crate) fn reuse_redraw_slack(&self, class: FrameClass) -> bool {
+        class == FrameClass::FullFlat
+            && (self.late_hold(class) != 0 || self.full_redraw_pressure(class))
+    }
+
     /// The GPU recently missed a full redraw and the safety margin has saturated.
-    pub(crate) fn full_redraw_pressure(&self, class: FrameClass) -> bool {
+    fn full_redraw_pressure(&self, class: FrameClass) -> bool {
         let c = FrameClass::FullFlat as usize;
         class == FrameClass::FullFlat
             && self.safety_ns == SAFETY_MAX_NS

@@ -172,8 +172,10 @@ differently from what it says; **interim** something that stands in until a late
 - **D-34 — What "on time" means here** (gap). A frame is on time when it reaches the screen no
   later than half a period after its target vblank plus the host's presentation latency. A late
   frame is `KernelLate` when its GPU work completed before the target (the host flipped late),
-  `CpuLate` when the Stage submitted later than latch + CPU p95 + half the safety margin, else
-  `GpuLate`. The share on time is frames on time over vblanks in the measured window.
+  `CpuLate` when Stage submitted after the target or exceeded its composition budget (CPU p95
+  plus half the safety margin, at least 1 ms), else `GpuLate`. Stage observes fence completion
+  on wake-up, so this last category includes notification delay. The share on time is frames
+  on time over vblanks in the measured window.
 
 - **D-47 — The GPU term of the lead is the time from submission to the fence, not the
   frame's own GPU time** (reading). C10 writes `gpu_p95` without saying which. A frame can

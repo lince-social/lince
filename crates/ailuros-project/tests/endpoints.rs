@@ -478,7 +478,7 @@ fn bindings_become_kernel_endpoints_and_are_refused_by_name() {
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+    "/../ailuros-package/fixtures/Divider.ailuros"
 );
 const ROOT: &str = "/9a510d2b-744a-40a6-aaeb-000000000001";
 const J1: &str = "9a510d2b-744a-40a6-aaeb-000000000002";

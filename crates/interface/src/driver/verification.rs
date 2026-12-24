@@ -10,16 +10,88 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 pub const RECORD: &str = "crates/interface/verification/ailuros.json";
-#[cfg(test)]
-pub const TRAIL: &str = "institute/trails/reference/ailuros";
+pub const INVENTORY: &str = "crates/interface/verification/ailuros-inventory.json";
+const INVENTORY_SOURCE: &str = include_str!("../../verification/ailuros-inventory.json");
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Inventory {
+    archive: String,
+    items: Vec<Item>,
+    trials: Vec<String>,
+    named_tests: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Progress {
+    Uncoded,
+    Coded,
+    Validated,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Item {
-    pub page: String,
     pub line: usize,
     pub text: String,
     pub key: String,
     pub record: String,
+    status: Progress,
+}
+
+impl Item {
+    fn page(&self) -> &str {
+        self.key.split_once('#').map_or("", |(page, _)| page)
+    }
+}
+
+impl Inventory {
+    fn parse(source: &str) -> Result<Self, String> {
+        let inventory: Self =
+            serde_json::from_str(source).map_err(|e| format!("{INVENTORY}: {e}"))?;
+        let mut keys = BTreeSet::new();
+        let mut pages = BTreeMap::new();
+        for item in &inventory.items {
+            let page = item.page();
+            if !page.ends_with(".lingua")
+                || item.key.ends_with('#')
+                || item.line == 0
+                || item.record.trim().is_empty()
+                || item.text.trim().is_empty()
+            {
+                return Err(format!("{INVENTORY}: incomplete item {}", item.key));
+            }
+            if !keys.insert(&item.key) {
+                return Err(format!("{INVENTORY}: duplicate item {}", item.key));
+            }
+            if pages
+                .insert(page, &item.record)
+                .is_some_and(|uid| uid != &item.record)
+            {
+                return Err(format!("{INVENTORY}: conflicting Record IDs for {page}"));
+            }
+        }
+        if inventory.items.len() != 365 || pages.len() != 37 {
+            return Err(format!("{INVENTORY}: expected 365 requirements on 37 pages"));
+        }
+        for (label, names) in [
+            ("trial", &inventory.trials),
+            ("named test", &inventory.named_tests),
+        ] {
+            let mut seen = BTreeSet::new();
+            if names.is_empty()
+                || names.iter().any(|name| name.trim().is_empty() || !seen.insert(name))
+            {
+                return Err(format!("{INVENTORY}: missing or duplicate {label}"));
+            }
+        }
+        Ok(inventory)
+    }
+
+    fn records(&self) -> BTreeSet<String> {
+        self.items.iter().map(|item| item.record.clone()).collect()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,41 +173,10 @@ pub enum Test {
 
 const KINDS: [&str; 4] = ["authoring", "calculation", "hardware", "process"];
 
-pub fn key(page: &str, text: &str) -> String {
-    let digest = Sha256::digest(text.trim().as_bytes());
-    let hex: String = digest.iter().take(6).map(|b| format!("{b:02x}")).collect();
-    format!("{page}#{hex}")
-}
-
-pub fn items(page: &str, source: &str) -> Vec<Item> {
-    let record = source
-        .lines()
-        .next()
-        .and_then(|first| first.rsplit_once("{ "))
-        .map(|(_, uid)| uid.trim().to_owned())
-        .unwrap_or_default();
-    source
-        .lines()
-        .enumerate()
-        .filter_map(|(i, line)| {
-            let text = ["- [ ] ", "- [/] ", "- [x] "]
-                .iter()
-                .find_map(|mark| line.strip_prefix(*mark))?;
-            Some(Item {
-                page: page.to_owned(),
-                line: i + 1,
-                text: text.trim().to_owned(),
-                key: key(page, text),
-                record: record.clone(),
-            })
-        })
-        .collect()
-}
-
 pub struct Known<'a> {
     pub cases: &'a BTreeSet<String>,
     pub rust: &'a dyn Fn(&str, &str) -> bool,
-    pub trials: &'a str,
+    pub trials: &'a [String],
     pub modules: &'a dyn Fn(&str) -> bool,
     pub records: Option<&'a BTreeSet<String>>,
 }
@@ -158,7 +199,7 @@ pub fn check(record: &Record, items: &[Item], known: &Known) -> Checked {
         match mapped.get(item.key.as_str()) {
             None => unmapped.push(format!(
                 "{}:{} is not mapped ({}): {}",
-                item.page,
+                item.page(),
                 item.line,
                 item.key,
                 short(&item.text)
@@ -267,9 +308,9 @@ pub fn check(record: &Record, items: &[Item], known: &Known) -> Checked {
                     problems.push(format!("{at}: {file} has no test fn {name}"));
                 }
                 Test::Trial(phrase)
-                    if phrase.trim().is_empty() || !known.trials.contains(phrase.as_str()) =>
+                    if phrase.trim().is_empty() || !known.trials.contains(phrase) =>
                 {
-                    problems.push(format!("{at}: Trials.lingua does not say “{phrase}”"));
+                    problems.push(format!("{at}: unknown physical trial “{phrase}”"));
                 }
                 Test::Planned(name) if name.trim().is_empty() => {
                     problems.push(format!("{at}: a planned test needs its exact name"));
@@ -304,27 +345,10 @@ pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Checked), String> {
         &std::fs::read_to_string(root.join(RECORD)).map_err(|e| format!("{RECORD}: {e}"))?,
     )
     .map_err(|e| format!("{RECORD}: {e}"))?;
-    let mut items_all = Vec::new();
-    let mut entries: Vec<_> = std::fs::read_dir(root.join(TRAIL))
-        .map_err(|e| format!("{TRAIL}: {e}"))?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "lingua"))
-        .collect();
-    entries.sort();
-    let mut records = BTreeSet::new();
-    for path in &entries {
-        let page = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let source = std::fs::read_to_string(path).map_err(|e| format!("{page}: {e}"))?;
-        let found = items(&page, &source);
-        if let Some(first) = found.first() {
-            records.insert(first.record.clone());
-        }
-        items_all.extend(found);
-    }
+    let inventory = Inventory::parse(
+        &std::fs::read_to_string(root.join(INVENTORY)).map_err(|e| format!("{INVENTORY}: {e}"))?,
+    )?;
+    let records = inventory.records();
     let cases: BTreeSet<String> = std::fs::read_dir(root.join("crates/interface/cases"))
         .map_err(|e| e.to_string())?
         .filter_map(Result::ok)
@@ -334,7 +358,6 @@ pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Checked), String> {
                 .find_map(|l| l.strip_prefix("case ").map(|n| n.trim().to_owned()))
         })
         .collect();
-    let trials = std::fs::read_to_string(root.join(TRAIL).join("Trials.lingua")).unwrap_or_default();
     let declarations = sources::index(root, &record)?;
     let rust = |file: &str, name: &str| {
         declarations.get(file).is_some_and(|tests| tests.contains(name))
@@ -346,114 +369,57 @@ pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Checked), String> {
     };
     let checked = check(
         &record,
-        &items_all,
+        &inventory.items,
         &Known {
             cases: &cases,
             rust: &rust,
-            trials: &trials,
+            trials: &inventory.trials,
             modules: &modules,
             records: Some(&records),
         },
     );
-    Ok((record, items_all, checked))
+    Ok((record, inventory.items, checked))
 }
 
 const EMBEDDED: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/verification/ailuros.json"
 ));
-macro_rules! page {
-    ($name:literal) => {
-        (
-            $name,
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../institute/trails/reference/ailuros/",
-                $name
-            )),
-        )
-    };
-}
-
-pub const PAGES: &[(&str, &str)] = &[
-    page!("01-project.lingua"),
-    page!("02-interfaces.lingua"),
-    page!("03-bench.lingua"),
-    page!("04-solids.lingua"),
-    page!("05-assembly.lingua"),
-    page!("06-materials.lingua"),
-    page!("07-structures.lingua"),
-    page!("08-dynamics.lingua"),
-    page!("09-components.lingua"),
-    page!("10-schematics.lingua"),
-    page!("11-boards.lingua"),
-    page!("12-power.lingua"),
-    page!("13-circuits.lingua"),
-    page!("14-firmware.lingua"),
-    page!("15-computing.lingua"),
-    page!("16-sensing.lingua"),
-    page!("17-simulation.lingua"),
-    page!("18-control.lingua"),
-    page!("19-manufacturing.lingua"),
-    page!("20-acceptance.lingua"),
-    page!("21-endurance.lingua"),
-    page!("22-logic.lingua"),
-    page!("23-silicon.lingua"),
-    page!("Ailuros.lingua"),
-    page!("Authoring.lingua"),
-    page!("Behavior.lingua"),
-    page!("Blink.lingua"),
-    page!("Commodity.lingua"),
-    page!("Custom.lingua"),
-    page!("Fidelity.lingua"),
-    page!("FMI.lingua"),
-    page!("Openness.lingua"),
-    page!("Package.lingua"),
-    page!("Performance.lingua"),
-    page!("Potentiometer.lingua"),
-    page!("Verification.lingua"),
-    page!("Workbench.lingua"),
-];
-const TRIALS: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/reference/ailuros/Trials.lingua"
-));
-
-pub fn embedded(cases: &BTreeSet<String>) -> Result<(Record, Vec<Item>, Vec<String>), Vec<String>> {
+pub fn embedded(cases: &BTreeSet<String>) -> Result<(Record, Inventory, Vec<String>), Vec<String>> {
     let record: Record =
         serde_json::from_str(EMBEDDED).map_err(|e| vec![format!("{RECORD}: {e}")])?;
-    let items: Vec<Item> = PAGES
-        .iter()
-        .flat_map(|(page, source)| items(page, source))
-        .collect();
+    let inventory = Inventory::parse(INVENTORY_SOURCE).map_err(|error| vec![error])?;
+    let records = inventory.records();
     let anything = |_: &str, _: &str| true;
     let any_module = |_: &str| true;
     let checked = check(
         &record,
-        &items,
+        &inventory.items,
         &Known {
             cases,
             rust: &anything,
-            trials: TRIALS,
+            trials: &inventory.trials,
             modules: &any_module,
-            records: None,
+            records: Some(&records),
         },
     );
     if checked.problems.is_empty() {
-        Ok((record, items, checked.unmapped))
+        Ok((record, inventory, checked.unmapped))
     } else {
         Err(checked.problems)
     }
 }
 
-pub fn summary(record: &Record) -> serde_json::Value {
+pub fn summary(record: &Record, inventory: &Inventory) -> serde_json::Value {
     let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
     let mut tests: BTreeMap<&str, usize> = BTreeMap::new();
     let mut claims = Vec::new();
-    let locations: BTreeMap<_, _> = PAGES.iter()
-        .flat_map(|(page, source)| items(page, source))
-        .map(|item| (item.key, (item.page, item.line)))
+    let locations: BTreeMap<_, _> = inventory
+        .items
+        .iter()
+        .map(|item| (item.key.as_str(), item))
         .collect();
+    let pages: BTreeSet<_> = inventory.items.iter().map(Item::page).collect();
     for entry in &record.items {
         for claim in &entry.claims {
             *kinds.entry(claim.kind.as_str()).or_default() += 1;
@@ -463,11 +429,12 @@ pub fn summary(record: &Record) -> serde_json::Value {
                 &entry.item, &entry.record, &entry.fixture, &claim.positive, &claim.failure,
                 how, &name,
             )).expect("strings in a fixture recipe");
-            let source = locations.get(&entry.item);
+            let source = locations.get(entry.item.as_str()).copied();
             claims.push(serde_json::json!({
                 "item": entry.item,
-                "page": source.map(|(page, _)| page),
-                "line": source.map(|(_, line)| line),
+                "page": source.map(Item::page),
+                "line": source.map(|item| item.line),
+                "inventory_status": source.map(|item| item.status),
                 "record": entry.record,
                 "action": entry.action,
                 "module": entry.module,
@@ -497,7 +464,9 @@ pub fn summary(record: &Record) -> serde_json::Value {
     }
     serde_json::json!({
         "source": RECORD,
-        "pages": PAGES.iter().map(|(page, _)| *page).collect::<Vec<_>>(),
+        "inventory": INVENTORY,
+        "archive": inventory.archive,
+        "pages": pages,
         "items": record.items.len(),
         "kinds": kinds,
         "tests": tests,
@@ -555,8 +524,7 @@ impl Status {
     }
 }
 
-const TRIAL: &str = "a trial in Trials.lingua: a person closes it, no agent can, and delivery never \
-                     counts it";
+const TRIAL: &str = "a separate physical trial that requires a person to confirm it";
 
 pub(super) fn missing_observation(case: &serde_json::Value) -> Option<&str> {
     if let Some(why) = case["uncredited"].as_str() {
@@ -930,8 +898,8 @@ mod tests {
 
     #[test]
     fn every_item_in_scope_is_mapped_with_its_claims() {
-        let (_, items, checked) = read(&root()).expect("the trail and record read");
-        assert!(!items.is_empty(), "the trail holds items");
+        let (_, items, checked) = read(&root()).expect("the inventory and record read");
+        assert!(!items.is_empty(), "the inventory holds items");
         let mut all = checked.problems;
         all.extend(checked.unmapped);
         assert!(all.is_empty(), "{}", all.join("\n"));
@@ -939,19 +907,8 @@ mod tests {
 
     #[test]
     fn every_named_test_has_its_rust_check() {
-        let page = |name: &str| PAGES.iter().find(|(p,_)| *p == name).unwrap().1;
-        let quoted = |line: &'static str| line.split('`').skip(1).step_by(2);
-        let mut names: BTreeSet<&str> = page("Verification.lingua").lines()
-            .filter(|line| line.starts_with("| [") || line.starts_with("| Optional ["))
-            .filter_map(|line| line.split('|').nth(2))
-            .flat_map(quoted)
-            .collect();
-        let extra = page("Authoring.lingua").lines()
-            .find(|line| line.contains("tests with no checkbox of their own")).unwrap();
-        names.extend(quoted(extra.split_once("their own:").unwrap().1.split_once(". Use").unwrap().0));
-        names.extend(["fmi_thermal_comparison", "sheet_instances", "study_limits", "independent_handoff"]);
-        names.extend(quoted(page("11-boards.lingua")).filter(|s| s.contains('_') && s.len() > 35
-            && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')));
+        let inventory = Inventory::parse(INVENTORY_SOURCE).unwrap();
+        let names: BTreeSet<_> = inventory.named_tests.iter().map(String::as_str).collect();
         assert!(names.contains("bench_wrong_row") && names.contains("silicon_review"));
         let mut record: Record = serde_json::from_str(EMBEDDED).unwrap();
         for entry in &mut record.items {
@@ -1028,18 +985,44 @@ mod tests {
     }
 
     #[test]
-    fn the_built_in_pages_are_every_page_with_a_checkbox() {
-        let (_, items, _) = read(&root()).expect("the trail and record read");
-        let with_items: BTreeSet<&str> = items.iter().map(|i| i.page.as_str()).collect();
-        let built: BTreeSet<&str> = PAGES.iter().map(|(p, _)| *p).collect();
-        assert_eq!(built, with_items);
-        assert!(!built.contains("Trials.lingua"), "Trials holds no checkbox");
+    fn the_inventory_preserves_the_independent_requirements_and_trial_catalog() {
+        let (_, items, _) = read(&root()).expect("the inventory and record read");
+        let inventory = Inventory::parse(INVENTORY_SOURCE).unwrap();
+        assert_eq!(inventory.items, items);
+        assert_eq!(items.len(), 365);
+        assert_eq!(items.iter().map(Item::page).collect::<BTreeSet<_>>().len(), 37);
+        assert_eq!(inventory.named_tests.len(), 73);
+        assert_eq!(inventory.trials.len(), 32);
+        let record: Record = serde_json::from_str(EMBEDDED).unwrap();
+        let mut counts = [0; 3];
+        for claim in record.items.iter().flat_map(|entry| &entry.claims) {
+            match &claim.test {
+                Test::Rust { .. } => counts[0] += 1,
+                Test::Case(_) => counts[1] += 1,
+                Test::Trial(_) => counts[2] += 1,
+                Test::Planned(_) => panic!("unimplemented claim"),
+            }
+        }
+        assert_eq!(counts, [1119, 290, 36]);
+    }
+
+    #[test]
+    fn independent_ids_survive_wording_changes_but_refuse_duplicate_or_missing_items() {
+        let mut data: serde_json::Value = serde_json::from_str(INVENTORY_SOURCE).unwrap();
+        let first = data["items"][0]["key"].clone();
+        data["items"][0]["text"] = "A revised description with a new link.".into();
+        let revised = Inventory::parse(&data.to_string()).unwrap();
+        assert_eq!(revised.items[0].key, first.as_str().unwrap());
+        data["items"][1]["key"] = first;
+        assert!(Inventory::parse(&data.to_string()).unwrap_err().contains("duplicate item"));
+        data["items"].as_array_mut().unwrap().remove(1);
+        assert!(Inventory::parse(&data.to_string()).unwrap_err().contains("365 requirements"));
     }
 
     #[test]
     #[ignore = "prints skeleton entries for the record; run it by name"]
     fn skeletons_for_unmapped_and_stale_items() {
-        let (record, items, _) = read(&root()).expect("the trail and record read");
+        let (record, items, _) = read(&root()).expect("the inventory and record read");
         let mapped: BTreeSet<&str> = record.items.iter().map(|e| e.item.as_str()).collect();
         let keys: BTreeSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
         let claim = serde_json::json!({
@@ -1048,14 +1031,14 @@ mod tests {
         });
         let mut skeletons = Vec::new();
         for item in items.iter().filter(|i| !mapped.contains(i.key.as_str())) {
-            eprintln!("unmapped {}:{} {}", item.page, item.line, item.text);
+            eprintln!("unmapped {}:{} {}", item.page(), item.line, item.text);
             skeletons.push(serde_json::json!({
                 "item": item.key, "record": item.record, "action": "", "module": "", "ui": "",
                 "capability": "", "fixture": "", "claims": [claim.clone(), claim.clone()],
             }));
         }
         for entry in record.items.iter().filter(|e| !keys.contains(e.item.as_str())) {
-            eprintln!("stale {} ({}): its item was reworded or removed", entry.item, entry.action);
+            eprintln!("stale {} ({}): its item ID is absent from the inventory", entry.item, entry.action);
         }
         println!("{:#}", serde_json::Value::Array(skeletons));
     }
@@ -1066,7 +1049,7 @@ mod tests {
         let names = cases.iter().map(|case| case.name.clone()).collect();
         let (record, _, unmapped) =
             embedded(&names).unwrap_or_else(|errors| panic!("{}", errors.join("\n")));
-        assert!(unmapped.is_empty(), "unmapped checkboxes: {unmapped:?}");
+        assert!(unmapped.is_empty(), "unmapped requirements: {unmapped:?}");
         let mut covered = BTreeSet::new();
         for entry in &record.items {
             let mut automated = false;
@@ -1099,14 +1082,17 @@ mod tests {
             .into_iter()
             .map(|c| c.name)
             .collect();
-        let (record, items, unmapped) =
+        let (record, inventory, unmapped) =
             embedded(&cases).unwrap_or_else(|p| panic!("{}", p.join("\n")));
-        let summary = summary(&record);
+        let summary = summary(&record, &inventory);
         let claims: usize = record.items.iter().map(|e| e.claims.len()).sum();
         assert_eq!(summary["claims"].as_array().map(Vec::len), Some(claims));
         assert_eq!(summary["items"], serde_json::json!(record.items.len()));
+        assert_eq!(summary["inventory"], INVENTORY);
+        assert_eq!(summary["archive"], inventory.archive);
         for row in summary["claims"].as_array().unwrap() {
             assert!(row["line"].is_number() && row["page"].is_string());
+            assert!(row["inventory_status"].is_string());
             assert_eq!(row["fixture_recipe_sha256"].as_str().unwrap().len(), 64);
             for key in [
                 "record", "action", "module", "ui", "capability", "fixture", "claim", "kind",
@@ -1116,7 +1102,7 @@ mod tests {
                 assert!(row[key].as_str().is_some_and(|v| !v.trim().is_empty()), "{key} · {row}");
             }
         }
-        assert_eq!(record.items.len() + unmapped.len(), items.len(), "every item mapped or listed");
+        assert_eq!(record.items.len() + unmapped.len(), inventory.items.len(), "every item mapped or listed");
         let none = BTreeSet::new();
         let refused = embedded(&none).expect_err("no case is bundled");
         assert!(refused.iter().any(|p| p.contains("no bundled case is named ailuros_commodity")));
@@ -1349,11 +1335,17 @@ mod tests {
 
     #[test]
     fn each_rule_of_the_record_fails_on_its_own() {
-        let page = "Page.lingua";
-        let source = "Page (@p: 0) { r_PAGE\n- [ ] Build it. Then measure it.\n- [/] Check one thing\n";
-        let items = items(page, source);
-        assert_eq!(items.len(), 2);
-        assert_eq!(items[0].record, "r_PAGE");
+        let items = ["Build it. Then measure it.", "Check one thing"]
+            .into_iter()
+            .enumerate()
+            .map(|(n, text)| Item {
+                key: format!("Page.lingua#{n}"),
+                record: "r_PAGE".into(),
+                line: n + 2,
+                text: text.into(),
+                status: Progress::Coded,
+            })
+            .collect::<Vec<_>>();
         let cases: BTreeSet<String> = ["good_case".to_owned()].into();
         let records: BTreeSet<String> = ["r_PAGE".to_owned()].into();
         let rust = |_: &str, name: &str| name == "good_fn";
@@ -1361,7 +1353,7 @@ mod tests {
         let known = Known {
             cases: &cases,
             rust: &rust,
-            trials: "a bench trial",
+            trials: &["a bench trial".into()],
             modules: &modules,
             records: Some(&records),
         };
@@ -1400,6 +1392,9 @@ mod tests {
             let c = check(&r, &items, &known);
             [c.problems, c.unmapped].concat().join("\n")
         };
+        let p = problems(parse(vec![entry(&k0, "r_PAGE", vec![
+            claim("hardware", r#"{"trial":"bench"}"#)], "")]));
+        assert!(p.contains("unknown physical trial"), "{p}");
         let p = problems(parse(vec![entry("Page.lingua#000000000000", "r_PAGE", vec![
             claim("process", r#"{"case":"good_case"}"#)], "")]));
         assert!(p.contains("is not mapped") && p.contains("stale mapping"), "{p}");

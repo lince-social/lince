@@ -1,6 +1,6 @@
 # Ailuros
 
-[Final](README.md) · [Specification](../reference/ailuros/Ailuros.lingua) · [Verification map](../../../crates/interface/verification/ailuros.json) · [Delivery rules](../reference/ailuros/Delivery.lingua)
+[Final](README.md) · [Software inventory](../../../crates/interface/verification/ailuros-inventory.json) · [Archived specification](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Ailuros.lingua) · [Verification map](../../../crates/interface/verification/ailuros.json) · [Delivery rules](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Delivery.lingua)
 
 **360 of 365 software requirements are marked validated.** Five are implemented and still need evidence. Start with the assembly slowdown and meter coverage. Review the other three against the same build. Keep [reference-machine and physical trials](#physical-trials) separate.
 
@@ -10,25 +10,25 @@ The figures below come from the [full run](https://github.com/lince-social/lince
 
 ## Five software checks
 
-### 1. [Performance 9](../reference/ailuros/Performance.lingua#L9) · Keep edits local and account for their cost
+### 1. [Performance 9](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L9) · Keep edits local and account for their cost
 
 - [ ] Change one occurrence among 100. Verify one publication per accepted edit, zero unrelated solves or mesh rebuilds and the same result as a full rebuild. Count events at their source, report outside the timed interval and never scan the whole document per frame. Preserve the ten existing workflows and check with counters off.
 
 **Investigate first.** Warm [assembly repair publication](../../../crates/interface/src/driver/ailuros_project/workload/edits/boards.rs) took 32.7% and 10.1% longer in two series, then beat the baseline in six. A separate trace spent 0.90 of 1.83 ms on four filesystem syncs. Compare CPU, scheduling waits and durable writes on both builds before assigning a cause. Recheck [assembly move](https://github.com/lince-social/lince/actions/runs/51460955760/job/159061569518), isolated save (+26.2%) and undo (+17.7%). Preserve save and retry guarantees.
 
-### 2. [Workbench 44](../reference/ailuros/Workbench.lingua#L44) · Show the correct reading promptly
+### 2. [Workbench 44](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Workbench.lingua#L44) · Show the correct reading promptly
 
 - [ ] Alternate the loaded 10 kΩ knob between 25% and 75% for 100 accepted changes. Verify 20/19 V and 60/19 V in order, one control solve per change and the first frame showing each answer. Interleave invalid entries and require unchanged readings and counts.
 
 All 100 readings matched. The 95th percentile was 35.07 ms with counters and 34.68 ms without. Extend the [explicit paint checks](../../../crates/interface/cases/ailuros-bench-timing.case) from changes 1, 2 and 100 to every change. Keep the [overload test](../../../crates/interface/src/driver/experiment/view/clock/burst.rs) at 102 solves with no lost inputs or electrical events. Report actual speed, backlog and reading age. Reject a missing reading or p95 ≥100 ms.
 
-### 3. [Performance 6](../reference/ailuros/Performance.lingua#L6) · Make comparisons reproducible
+### 3. [Performance 6](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L6) · Make comparisons reproducible
 
 - [ ] Audit the [installation record](../../../crates/interface/src/driver/cost.rs) on both builds. Freeze binary and feature identities, inputs, assets, seed, providers, machine, power, display, worker limits, memory and cache state. Reject incomplete or mismatched records, reused profiles and competing jobs.
 
 All six mapped Rust checks passed. Verify rejection when the same required field is absent on both sides. Retain process, worker, live heap and simultaneous memory peaks separately.
 
-### 4. [Performance 7](../reference/ailuros/Performance.lingua#L7) · Stay responsive under background load
+### 4. [Performance 7](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L7) · Stay responsive under background load
 
 - [ ] Start cold with empty application caches. Repeat the same 25 select, navigate, edit and undo visits warm, then mixed with 256 observed Blink lamps. Fix the camera and input order. Track simulation, elapsed and CPU time separately.
 
@@ -39,9 +39,9 @@ All six mapped Rust checks passed. Verify rejection when the same required field
 | Press to visible feedback, p95 | 24.17 ms | ≤33 ms |
 | Continuous wakes at rest | 0 | 0 |
 
-Reconcile 175 events, 200 presses and zero jobs per instrumented series. Inspect each late frame. Check mixed/warm elapsed time ≤1.25 on the GPU. Repeat the [Blink budget](../reference/ailuros/Performance.lingua#L24), including 30,720 changes in 60 simulated seconds with zero solver work or backlog.
+Reconcile 175 events, 200 presses and zero jobs per instrumented series. Inspect each late frame. Check mixed/warm elapsed time ≤1.25 on the GPU. Repeat the [Blink budget](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L24), including 30,720 changes in 60 simulated seconds with zero solver work or backlog.
 
-### 5. [Performance 8](../reference/ailuros/Performance.lingua#L8) · Catch regressions even after a fast retry
+### 5. [Performance 8](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Performance.lingua#L8) · Catch regressions even after a fast retry
 
 - [ ] Run five alternating pairs per workload with matching audit and release features. Keep raw samples, order, medians, worst runs and failures. Compute p95 per run at sorted rank `ceil(0.95 × n)`. Fail timeouts and missing completions.
 
@@ -50,9 +50,9 @@ All 13 mapped Rust checks passed. Repeat the noisy cold release baseline and war
 ## Close the software round
 
 1. Run [all Ailuros groups](../../../.github/workflows/ailuros.yml) and the [release build](../../../.github/workflows/build.yml) on one `main` revision. Use the fixed baselines for [authoring](https://github.com/lince-social/lince/actions/runs/50669002981), [workspace](https://github.com/lince-social/lince/actions/runs/50732147311) and [meter and Blink](https://github.com/lince-social/lince/actions/runs/50683223908).
-2. Reconcile all 365 item keys against the [verification rules](../reference/ailuros/Verification.lingua). Include installed packages, missing and configured providers, [independent tools](../reference/ailuros/Tools.md) and GPU replays of skipped paint checks. Record failures, retries and artifact hashes in `target/ailuros-runs/<run-id>/review/`.
-3. Have an independent reviewer update each source mark with the proving run. Reopen failures and missing evidence. Close at **365/365 on one revision**. Never combine passing results across revisions.
+2. Reconcile all 365 item keys against the [verification rules](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Verification.lingua). Include installed packages, missing and configured providers, [independent tools](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Tools.md) and GPU replays of skipped paint checks. Record failures, retries and artifact hashes in `target/ailuros-runs/<run-id>/review/`.
+3. Have an independent reviewer update each inventory status and cite the proving run in the commit. Keep item IDs stable when wording changes. Reopen failures and missing evidence. Close at **365/365 on one revision**. Never combine passing results across revisions.
 
 ## Physical trials
 
-Track the [36 separate trial claims](../reference/ailuros/Trials.lingua) with their own evidence. A person confirms performance on an idle, recorded installation, including meter p95 below 100 ms. Use `drive --reference FILE --baseline PROGRAM --trials 5` and validate [painted comparisons](../../../.github/ailuros-foreground.py) with `--qualify` and `--cross-check`. Keep the physical bench, custom hardware and independent builder trials open until observed.
+Track the [36 separate trial claims](https://github.com/lince-social/lince/blob/4b1939fe61479cc8112cbffc7b7e021f43f51e3e/institute/trails/reference/ailuros/Trials.lingua) with their own evidence. A person confirms performance on an idle, recorded installation, including meter p95 below 100 ms. Use `drive --reference FILE --baseline PROGRAM --trials 5` and validate [painted comparisons](../../../.github/ailuros-foreground.py) with `--qualify` and `--cross-check`. Keep the physical bench, custom hardware and independent builder trials open until observed.

@@ -1182,7 +1182,7 @@ pub fn select(
             all.iter().map(|c| c.name.clone()).collect();
         super::verification::embedded(&names).map_err(|problems| {
             format!(
-                "The Ailuros verification record does not match the trail:\n{}",
+                "The Ailuros verification record does not match the inventory:\n{}",
                 problems.join("\n")
             )
         })?;
@@ -1277,7 +1277,7 @@ fn verification_report(
     }
     let names: std::collections::BTreeSet<String> =
         bundled()?.into_iter().map(|c| c.name).collect();
-    let (record, _, unmapped) =
+    let (record, inventory, unmapped) =
         super::verification::embedded(&names).map_err(|problems| problems.join("\n"))?;
     let log = match &o.tests {
         Some(file) => Some(super::verification::tests(
@@ -1287,7 +1287,7 @@ fn verification_report(
         None => None,
     };
     let needs: std::collections::BTreeSet<String> = o.needs.iter().cloned().collect();
-    let mut report = super::verification::summary(&record);
+    let mut report = super::verification::summary(&record, &inventory);
     report["tally"] = super::verification::tally(
         &record,
         &unmapped,

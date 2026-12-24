@@ -6,7 +6,7 @@ use lince_ailuros_project::session::{Expectation, SaveOutcome};
 
 const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+    "/../ailuros-package/fixtures/Divider.ailuros"
 ));
 const PCB: &str = "electronics/divider.kicad_pcb";
 const J1: &str = "9a510d2b-744a-40a6-aaeb-000000000100";

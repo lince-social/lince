@@ -2312,7 +2312,7 @@ pub(super) mod tests {
 
     pub(in crate::driver::experiment) const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+        "/../ailuros-package/fixtures/Divider.ailuros"
     );
 
     pub(in crate::driver::experiment) fn opened(path: &std::path::Path) -> Session {

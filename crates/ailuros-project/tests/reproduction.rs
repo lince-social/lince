@@ -9,7 +9,7 @@ use tempfile::tempdir;
 
 const STUDY: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
+    "/../ailuros-package/fixtures/Divider-study.ailuros"
 );
 
 fn printed(stdout: &str) -> BTreeMap<String, f64> {

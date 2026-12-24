@@ -228,7 +228,7 @@ mod tests {
     fn two_pods_one_fork_keep_their_feedback_and_annotations() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+            "/../ailuros-package/fixtures/Divider.ailuros"
         );
         let mut archive = Archive::open_path(std::path::Path::new(path)).unwrap();
         let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();

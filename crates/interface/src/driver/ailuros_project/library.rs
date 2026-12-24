@@ -1497,7 +1497,7 @@ mod tests {
     fn the_library_lists_each_parts_pads_and_drills_and_its_open_contacts() {
         let archive = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+            "/../ailuros-package/fixtures/Divider.ailuros"
         );
         let mut archive = Archive::open_path(std::path::Path::new(archive)).expect("opens");
         let session = Session::open(&mut archive, Limits::DEFAULT)

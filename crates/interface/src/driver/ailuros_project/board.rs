@@ -2943,7 +2943,7 @@ mod tests {
     fn sheet_only() -> BTreeMap<String, Vec<u8>> {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+            "/../ailuros-package/fixtures/Divider.ailuros"
         );
         let mut archive = Archive::open_path(std::path::Path::new(path)).expect("opens");
         let session = Session::open(&mut archive, Limits::DEFAULT)
@@ -3245,7 +3245,7 @@ mod tests {
     fn card() -> Session {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+            "/../ailuros-package/fixtures/Divider.ailuros"
         );
         let mut archive = Archive::open_path(std::path::Path::new(path)).expect("opens");
         Session::open(&mut archive, Limits::DEFAULT)

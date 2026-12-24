@@ -275,7 +275,7 @@ mod tests {
         let mut archive = Archive::from_bytes(
             include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+                "/../ailuros-package/fixtures/Divider.ailuros"
             ))
             .to_vec(),
         )

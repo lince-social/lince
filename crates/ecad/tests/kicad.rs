@@ -24,7 +24,7 @@ const MEMBERS: [&str; 7] = [
 
 fn package() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/reference/ailuros/examples/Divider.ailuros")
+        .join("../ailuros-package/fixtures/Divider.ailuros")
 }
 
 fn member(name: &str) -> Vec<u8> {

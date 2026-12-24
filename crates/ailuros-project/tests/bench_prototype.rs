@@ -16,7 +16,7 @@ use tempfile::tempdir;
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+    "/../ailuros-package/fixtures/Divider.ailuros"
 );
 const PITCH: i64 = 2_540_000;
 

@@ -685,7 +685,7 @@ mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+        "/../ailuros-package/fixtures/Divider.ailuros"
     );
 
     #[test]

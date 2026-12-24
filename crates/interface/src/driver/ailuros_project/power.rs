@@ -1819,7 +1819,7 @@ mod tests {
         const RET_TRACK: &str = "9a510d2b-744a-40a6-aaeb-000000000151";
         let card = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+            "/../ailuros-package/fixtures/Divider.ailuros"
         );
         let mut archive =
             lince_ailuros_package::read::Archive::open_path(std::path::Path::new(card)).unwrap();

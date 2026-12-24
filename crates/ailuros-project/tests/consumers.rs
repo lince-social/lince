@@ -21,7 +21,7 @@ use lince_scene::model::Text;
 
 const STUDY_ARCHIVE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/reference/ailuros/examples/Divider-study.ailuros"
+    "/../ailuros-package/fixtures/Divider-study.ailuros"
 );
 const BOARD_PATH: &str = "electronics/divider.kicad_pcb";
 const SHEET_PATH: &str = "electronics/divider.kicad_sch";

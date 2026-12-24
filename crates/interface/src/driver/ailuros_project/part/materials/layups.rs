@@ -647,7 +647,7 @@ mod tests {
     fn layup_assignment() {
         let bytes = include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/reference/ailuros/examples/Divider.ailuros"
+            "/../ailuros-package/fixtures/Divider.ailuros"
         ));
         let mut a = Archive::from_bytes(bytes.to_vec()).unwrap();
         let (mut s, _) = Session::open(&mut a, Limits::DEFAULT).unwrap();

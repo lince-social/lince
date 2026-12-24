@@ -1,9 +1,3 @@
-// Scope: struct XdgWmBaseUserData.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 71, 73.
-// - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
-//   Sites unwrap (79, 85, 98, 118).
-
 use std::sync::{atomic::AtomicBool, Arc, Mutex};
 
 use indexmap::IndexSet;

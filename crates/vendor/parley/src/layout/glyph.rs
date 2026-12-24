@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 /// Glyph with an offset and advance.
-// Scope: struct Glyph.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #[derive(Copy, Clone, Default, Debug, PartialEq)]
 pub struct Glyph {

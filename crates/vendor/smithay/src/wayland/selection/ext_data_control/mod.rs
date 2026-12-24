@@ -1,11 +1,3 @@
-// Scope: mod device, mod source, trait DataControlHandler, struct DataControlState.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 98, 213.
-// - [review: allow_attributes_without_reason] Check MSRV and give intentional suppressions a
-//   reason. Sites 102.
-// - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
-//   Sites unwrap (210).
-
 //! Automatic handling of the `ext_data_control` protocol
 //!
 //! ## Initialization

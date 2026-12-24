@@ -1,9 +1,3 @@
-// Scope: struct TabletDescriptor, struct Tablet, struct TabletHandle, struct TabletUserData.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 70, 75.
-// - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
-//   Sites unwrap (56, 71, 87, 97, 134).
-
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},

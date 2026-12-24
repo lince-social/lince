@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 /// Trait for types that represent the color of glyphs or decorations.
-// Scope: trait Brush.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 pub trait Brush: Clone + PartialEq + Default + core::fmt::Debug {}
 

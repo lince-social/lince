@@ -53,7 +53,7 @@ struct Live {
     pictures: Pictures,
     camera: bool,
     screen: bool,
-    visible: std::collections::BTreeSet<String>,
+    visible: BTreeMap<String, Option<engine::calls::WindowShare>>,
 }
 impl Drop for Live {
     fn drop(&mut self) {
@@ -172,8 +172,11 @@ impl Room {
 
     fn change_live(&mut self, s: &Session) -> Result<(), String> {
         if self.live.take().is_some() {
-            send(s, Media::Monitor(None))?;
-            send(s, Media::Interrupt)?;
+            // Attempt both even if the other stream is shutting down.
+            let playback = send(s, Media::Interrupt);
+            let monitor = send(s, Media::Monitor(None));
+            playback?;
+            monitor?;
         }
         Ok(())
     }
@@ -296,6 +299,14 @@ impl Room {
         snapshot: &mut Snapshot,
         tracks: &mut Tracks,
     ) -> Result<(), String> {
+        // Withdraw before processing a queued request (including an explicit
+        // transcript save), even when reannouncing the local tracks takes time.
+        if self.live.is_some() && !permitted(snapshot) {
+            self.change_live(s)?;
+            self.note(
+                "Paused · Everyone must allow call Fiotes. Temporary context cleared.".into(),
+            );
+        }
         let mut change = false;
         if self.epoch != self.host.call_epoch() {
             self.epoch = self.host.call_epoch();
@@ -391,7 +402,7 @@ impl Room {
         let mut notes = Vec::new();
         if let Some(live) = &mut self.live {
             if live.screen || live.camera {
-                live.visible.clear();
+                let mut visible = BTreeMap::new();
                 for participant in &snapshot.participants {
                     let (who, media) = if participant.identity == me.identity {
                         ("local".to_string(), &*tracks)
@@ -399,16 +410,35 @@ impl Room {
                         (key(&participant.identity), &participant.tracks)
                     };
                     if media.screen && live.screen {
-                        live.visible.insert(format!("{who}/screen"));
+                        visible.insert(format!("{who}/screen"), media.window.clone());
                     }
                     if media.camera && live.camera {
-                        live.visible.insert(format!("{who}/camera"));
+                        visible.insert(format!("{who}/camera"), None);
                     }
                 }
-                if let Ok(mut images) = live.pictures.try_lock() {
-                    images.retain(|tile, (at, _)| {
-                        live.visible.contains(tile) && at.elapsed() < Duration::from_secs(2)
+                // A window can be replaced without turning off the screen track.
+                // Cancel any pending encoding/reply before accepting its new frames.
+                let withdrawn = live
+                    .visible
+                    .iter()
+                    .any(|(tile, source)| visible.get(tile) != Some(source));
+                if withdrawn {
+                    live.stop.send_modify(|n| *n += 1);
+                }
+                {
+                    let mut frames = live
+                        .pictures
+                        .lock()
+                        .map_err(|_| "Call images unavailable.")?;
+                    frames.retain(|tile, (at, _)| {
+                        visible.contains_key(tile)
+                            && live.visible.get(tile) == visible.get(tile)
+                            && at.elapsed() < Duration::from_secs(2)
                     });
+                }
+                live.visible = visible;
+                if withdrawn {
+                    send(s, Media::Interrupt)?;
                 }
             }
             for _ in 0..64 {
@@ -431,7 +461,7 @@ impl Room {
 
     pub(super) fn picture(&mut self, key: &str, frame: &VideoFrame) {
         if let Some(live) = &self.live
-            && live.visible.contains(key)
+            && live.visible.contains_key(key)
             && let Ok(mut frames) = live.pictures.try_lock()
         {
             let now = Instant::now();

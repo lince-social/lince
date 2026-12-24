@@ -299,6 +299,11 @@ fn project_access(s: &Value) -> Option<(&'static str, String)> {
             "Choose a project folder in Thread details for files and commands".into(),
         ));
     }
+    let level = if project["policy"]["goal"] == "investigate" {
+        "read"
+    } else {
+        level
+    };
     let label = match level {
         "commands" => "Commands enabled",
         "edit" => "Edit files",
@@ -1055,12 +1060,17 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     w.part_key(n, "geist-authority");
                 }
                 let (p, thread) = (panel.clone(), panel.thread.borrow().clone());
-                let n = plain(w, line, "Ask again", move |w| {
+                let pending = w.signal(false);
+                let n = look::guarded_button(w, line, "Ask again", pending, move |w| {
+                    w.set(pending, true);
                     p.quiet(
                         w,
                         "AskAgain",
                         json!({"thread":thread,"fiote":id}),
-                        |p, w, reply| {
+                        move |p, w, reply| {
+                            if w.peek(pending).is_some() {
+                                w.set(pending, false);
+                            }
                             if reply.is_some() {
                                 w.notify(p.redraw.id);
                             }

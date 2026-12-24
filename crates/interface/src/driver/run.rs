@@ -2842,17 +2842,17 @@ fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> se
 
 impl Carrier for Run<'_> {
     fn carry(&mut self, line: &Line, deadline: Option<Instant>) -> (Told, serde_json::Value) {
+        let t = Instant::now();
         #[cfg(feature = "measure")]
-        let (t, cpu) = (Instant::now(), cpu_ms());
+        let cpu = cpu_ms();
         let frames = self.frames();
         self.awaited.clone_from(&line.text);
         self.case_deadline = deadline;
         let told = self.step(&line.step);
-        #[allow(unused_mut)]
         let mut record = json!({ "line": line.line, "step": line.text, "frames": self.frames().saturating_sub(frames) });
+        record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
         #[cfg(feature = "measure")]
         {
-            record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
             record["cpu_ms"] = json!(cpu_ms() - cpu);
         }
         (told, record)

@@ -244,8 +244,13 @@ impl Pairings {
             }
             Request::Copy { id, revision, toml } => {
                 let saved = current(&mut clients, &id, revision)?;
-                self.live[&id].activity.record("Configuration copied", true);
-                return Ok(Some(configuration(saved, toml)));
+                let live = &self.live[&id];
+                if !saved.enabled || !live.listener.as_ref().is_some_and(Listener::listening) {
+                    return Err("Reconnect the agent before copying its configuration.".into());
+                }
+                let config = configuration(saved, toml)?;
+                live.activity.record("Configuration copied", true);
+                return Ok(Some(config));
             }
         };
         if let Some(saved) = clients.get_mut(&id) {
@@ -310,25 +315,31 @@ fn current<'a>(clients: &'a mut Clients, id: &str, revision: u64) -> Result<&'a 
 
 // A copied configuration is the only response containing a private credential.
 // The TOML form uses the local client's standard mcp_servers table.
-fn configuration(saved: &Saved, toml: bool) -> Secret {
+fn configuration(saved: &Saved, toml: bool) -> Result<Secret, String> {
     let id = &saved.client.id;
     let token = &saved.token.0;
-    // Codex filters the child's environment. The bridge must find the
-    // private control socket in the same runtime directory as this Cell.
+    // Match utils::instance::control_directory even when the client filters
+    // the process environment or starts in another login session.
+    let directory = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let runtime = directory
+        .to_str()
+        .filter(|_| directory.is_absolute())
+        .ok_or("Use an absolute UTF-8 runtime directory for MCP.")?;
     if toml {
-        Secret(format!(
-            "[mcp_servers.lince]\ncommand = \"lince\"\nargs = [\"--mcp-stdio\"]\nenv_vars = [\"XDG_RUNTIME_DIR\"]\n[mcp_servers.lince.env]\nLINCE_MCP_PAIRING = \"{id}\"\nLINCE_MCP_TOKEN = \"{token}\"\n"
-        ))
+        // JSON string escapes are valid TOML basic-string escapes. DEL must
+        // also be escaped in TOML. IDs and tokens are generated locally.
+        let quoted = json!(runtime).to_string().replace('\u{7f}', "\\u007f");
+        Ok(Secret(format!(
+            "[mcp_servers.lince]\ncommand = \"lince\"\nargs = [\"--mcp-stdio\"]\n[mcp_servers.lince.env]\nXDG_RUNTIME_DIR = {quoted}\nLINCE_MCP_PAIRING = \"{id}\"\nLINCE_MCP_TOKEN = \"{token}\"\n"
+        )))
     } else {
-        let mut env = json!({"LINCE_MCP_PAIRING":id,"LINCE_MCP_TOKEN":token});
-        if let Ok(runtime) = std::env::var("XDG_RUNTIME_DIR") {
-            env["XDG_RUNTIME_DIR"] = runtime.into();
-        }
-        Secret(
-            json!({"mcpServers":{"lince":{"command":"lince","args":["--mcp-stdio"],
-            "env":env}}})
-            .to_string(),
-        )
+        let env = json!({"LINCE_MCP_PAIRING":id,"LINCE_MCP_TOKEN":token,"XDG_RUNTIME_DIR":runtime});
+        Ok(Secret(
+            json!({"mcpServers":{"lince":{"command":"lince","args":["--mcp-stdio"],"env":env}}})
+                .to_string(),
+        ))
     }
 }
 

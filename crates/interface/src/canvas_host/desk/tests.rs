@@ -213,7 +213,7 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
     assert_eq!(placed.pos.to_units(), [636., 80., 0.]);
     assert!(!s.pieces.ids.values().any(|p| *p == id));
     assert_eq!(
-        change(&mut d, &mut s, &lib, request).unwrap()["replayed"],
+        change(&mut d, &mut s, &lib, request.clone()).unwrap()["placement_current"],
         true
     );
     assert_eq!(d.scene.placements.len(), before.len() + 1);
@@ -223,6 +223,7 @@ fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation()
         true
     );
     assert!(s.pieces.placed.is_empty());
+    assert!(change(&mut d, &mut s, &lib, request).is_err());
     assert_eq!(before, d.scene.placements);
 }
 

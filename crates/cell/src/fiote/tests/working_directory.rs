@@ -569,6 +569,7 @@ async fn session_instructions_match_the_reply_project_and_exclude_it_in_chat_onl
         thread: thread.clone(),
         directory: folder.clone(),
         access: "read".into(),
+        policy: None,
     })
     .await
     .unwrap();
@@ -631,6 +632,7 @@ async fn project_access_is_local_to_one_thread_and_can_be_restricted_after_selec
         thread: thread.clone(),
         directory: directory.into(),
         access: access.into(),
+        policy: None,
     };
     let status = host.handle(request(&folder, "commands")).await.unwrap();
     let project = status.project.unwrap();
@@ -675,14 +677,7 @@ async fn project_access_is_local_to_one_thread_and_can_be_restricted_after_selec
             .unwrap()
             .unwrap();
         assert_eq!(project.access, level);
-        let mut tools = Registry::default();
-        tools
-            .register_project(
-                &project.directory,
-                project.access != "read",
-                project.access == "commands",
-            )
-            .unwrap();
+        let tools = Registry::for_thread_project(&project).unwrap();
         let has = |name: &str| tools.definitions().iter().any(|t| t.name == name);
         assert!(has("list_directory") && has("read_file"));
         for name in ["write_file", "edit_file", "create_file"] {
@@ -690,6 +685,31 @@ async fn project_access_is_local_to_one_thread_and_can_be_restricted_after_selec
         }
         assert_eq!(has("run_command"), commands);
     }
+    let mut preferences = request(Path::new(""), "policy");
+    if let Request::ThreadProject { policy, .. } = &mut preferences {
+        *policy = Some(fiote::config::ProjectPolicy {
+            goal: fiote::config::ProjectGoal::Investigate,
+            budget: fiote::config::ProjectBudget::Short,
+        });
+    }
+    reopened.handle(preferences).await.unwrap();
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let project = reopened
+        .turn_project(&record, &thread)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(project.access, "commands");
+    assert_eq!(project.effective_access(), "read");
+    assert_eq!(project.policy.budget.limits(), (12, 50_000));
+    let tools = Registry::for_thread_project(&project).unwrap();
+    assert!(!tools.definitions().iter().any(|t| matches!(
+        t.name.as_str(),
+        "run_command" | "write_file" | "create_file" | "edit_file"
+    )));
+    assert!(reopened.project(&record, &other).unwrap().is_none());
     assert!(reopened.handle(request(&folder, "unknown")).await.is_err());
     std::fs::remove_file(&guide).unwrap();
     std::fs::remove_dir(&folder).unwrap();

@@ -101,6 +101,7 @@ struct Receipt {
     result: Value,
     inverse: Vec<Guarded>,
     created: BTreeMap<Pid, blake3::Hash>,
+    anchor: Option<(Pid, blake3::Hash)>,
     undone: bool,
 }
 struct SavedCastle {

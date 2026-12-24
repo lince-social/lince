@@ -1,0 +1,28 @@
+case fiote_live_copy
+after "fiote_live_list_reopen"
+tags fiote
+output 1920x1080
+timeout 600
+patience 0
+data "fiote-live"
+relaunch
+wait for field "Editable text in Sand" #1 value "Oat milk"
+wait for field "Editable text in Sand" #2 value "Pears"
+click field "Message" in "Fiote Castle"
+type "Save the existing shopping list group exactly as it is under the name Market and add one independent copy beside it. Do not rewrite any pieces."
+key Enter
+wait for button "Allow here" in "Fiote Castle"
+click button "Allow here" in "Fiote Castle"
+wait for field "Editable text in Sand" count 4
+wait gone button "Stop" in "Fiote Castle"
+expect button "Ask again" in "Fiote Castle" absent
+expect button "Buy pears" count 2
+expect field "Editable text in Sand" #3 value "Oat milk"
+expect field "Editable text in Sand" #4 value "Pears"
+click field "Editable text in Sand" #3
+key Ctrl+A
+type "Separate list"
+wait for field "Editable text in Sand" #3 value "Separate list"
+expect field "Editable text in Sand" #1 value "Oat milk"
+wait rest
+snapshot "independent"

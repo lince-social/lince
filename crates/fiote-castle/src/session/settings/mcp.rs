@@ -129,19 +129,27 @@ fn change(client: &Value, op: &str) -> Value {
 
 fn details(w: &mut World, parent: NodeIdx, page: &Rc<Page>, client: &Value) {
     note(w, parent, text(client, "error"));
-    note(
-        w,
-        parent,
-        "Copy TOML for Codex or JSON for a client that uses mcpServers. Keep the configuration private. The client needs lince on its PATH and this Cell open.",
-    );
-    let row = buttons(w, parent);
-    for (label, toml) in [("Copy TOML", true), ("Copy JSON", false)] {
-        let mut copy = change(client, "copy");
-        copy["toml"] = toml.into();
-        let page = page.clone();
-        action(w, row, label, move |w| {
-            page.request(w, copy.clone(), "Private configuration copied.")
-        });
+    if client["listening"] == true {
+        note(
+            w,
+            parent,
+            "Copy TOML for Codex or JSON for a client that uses mcpServers. Keep the configuration private. The client needs lince on its PATH and this Cell open. Both formats include this session’s runtime directory. Copy again if it changes.",
+        );
+        let row = buttons(w, parent);
+        for (label, toml) in [("Copy TOML", true), ("Copy JSON", false)] {
+            let mut copy = change(client, "copy");
+            copy["toml"] = toml.into();
+            let page = page.clone();
+            action(w, row, label, move |w| {
+                page.request(w, copy.clone(), "Private configuration copied.")
+            });
+        }
+    } else {
+        note(
+            w,
+            parent,
+            "Reconnect before copying a private configuration.",
+        );
     }
     let entry = client.clone();
     let edit = page.clone();

@@ -22,6 +22,7 @@ pub const MAX_CONTEXT_BYTES: usize = 512 * 1024;
 /// usage, so request and tool limits also apply without token accounting.
 #[derive(Default)]
 pub(crate) struct TurnBudget {
+    limit: crate::config::ProjectBudget,
     requests: usize,
     summaries: usize,
     tokens: std::sync::atomic::AtomicU64,
@@ -30,7 +31,11 @@ pub(crate) struct TurnBudget {
 impl TurnBudget {
     fn check(&self) -> Result<(), String> {
         let tokens = self.tokens.load(std::sync::atomic::Ordering::Relaxed);
-        if self.requests >= 128 || self.requests + self.summaries >= 256 || tokens >= 1_000_000 {
+        let (requests, reported) = self.limit.limits();
+        if self.requests >= requests
+            || self.requests + self.summaries >= requests * 2
+            || tokens >= reported
+        {
             return Err(format!(
                 "Paused after {} model requests, {} context operations and {tokens} reported tokens. Send another message to continue with a new budget.",
                 self.requests, self.summaries
@@ -56,6 +61,48 @@ impl TurnBudget {
         let _ = self
             .tokens
             .try_update(Relaxed, Relaxed, |t| Some(t.saturating_add(n)));
+    }
+}
+
+/// A command receipt proves an exit status, never that a particular suite
+/// ran. Do not copy paths, shell input, stdout or stderr into this summary.
+#[derive(Default)]
+struct ProjectEvidence {
+    writes: usize,
+    commands: usize,
+    failed: usize,
+    since_write: usize,
+}
+impl ProjectEvidence {
+    fn record(&mut self, name: &str, result: &Value) {
+        match name {
+            "create_file" | "write_file" | "edit_file" if result["ok"] == true => {
+                self.writes += 1;
+                self.since_write = 0;
+            }
+            "run_command" => {
+                self.commands += 1;
+                self.since_write += 1;
+                if result["ok"] != true || result["result"]["success"] != true {
+                    self.failed += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn summary(&self) -> Option<String> {
+        if self.writes == 0 && self.commands == 0 {
+            return None;
+        }
+        let mut note = format!(
+            "Lince recorded {} file writes and {} command requests ({} unsuccessful).",
+            self.writes, self.commands, self.failed
+        );
+        if self.writes > 0 && self.since_write == 0 {
+            note.push_str(" No command followed the last file write.");
+        }
+        Some(note)
     }
 }
 
@@ -272,7 +319,11 @@ async fn turn(
     let mut errors = ToolErrors::default();
     let mut force_compact = false;
     let mut overflow_retried = false;
-    let mut budget = TurnBudget::default();
+    let mut budget = TurnBudget {
+        limit: tools.policy.budget,
+        ..Default::default()
+    };
+    let mut evidence = ProjectEvidence::default();
     loop {
         if *stop.borrow() {
             return Err("Stopped by you.".into());
@@ -330,6 +381,17 @@ async fn turn(
                 .unwrap_or((provider.context_budget_bytes().min(MAX_CONTEXT_BYTES) / 3) as u64);
             used.is_some_and(|used| used >= capacity.saturating_mul(4) / 5)
         });
+        if reply.calls.is_empty()
+            && !reply.text.trim().is_empty()
+            && matches!(
+                tools.policy.goal,
+                crate::config::ProjectGoal::Verify | crate::config::ProjectGoal::Complete
+            )
+            && let Some(note) = evidence.summary()
+        {
+            reply.text.push_str("\n\n");
+            reply.text.push_str(&note);
+        }
         progress.update(&reply.text).await?;
         if reply.calls.is_empty() && (wording.is_some() || unverified_edit) {
             // A rejection is authoritative even when the request needed
@@ -375,8 +437,11 @@ async fn turn(
         // a tool batch that cannot be followed by another model step.
         budget.check()?;
         // Check the entire batch before executing its first tool.
-        if call_ids.len().saturating_add(reply.calls.len()) > 512 {
-            return Err("Stopped before the next batch would exceed 512 tool calls. Send another message to continue.".into());
+        let tool_limit = budget.limit.limits().0 * 4;
+        if call_ids.len().saturating_add(reply.calls.len()) > tool_limit {
+            return Err(format!(
+                "Stopped before the next batch would exceed {tool_limit} tool calls. Send another message to continue."
+            ));
         }
         for call in &reply.calls {
             if call.id.is_empty()
@@ -450,7 +515,9 @@ async fn turn(
                 }
             };
             workspace_frame = observation(provider, &call.name, &mut result);
-            errors.record(result["ok"] == false || result["result"]["success"] == false);
+            let failed = result["ok"] == false || result["result"]["success"] == false;
+            errors.record(failed);
+            evidence.record(&call.name, &result);
             // Even without a usable prior turn (e.g. after compaction),
             // recognize a literal follow-up from a fresh consented read.
             if wording.is_none()
@@ -469,7 +536,9 @@ async fn turn(
                 if matches!(op.as_deref(), Some("edit" | "place")) {
                     unverified_edit = result["ok"] != true
                         || result["result"]["verified"] != true
-                        || result["result"]["replayed"] == true;
+                        || (result["result"]["replayed"] == true
+                            && !(op.as_deref() == Some("place")
+                                && result["result"]["placement_current"] == true));
                 }
                 workspace_attempts.record(workspace_write, &result);
                 if kept_edits && result["ok"] == true {
@@ -500,11 +569,7 @@ async fn turn(
                 "{} [{}]: {}",
                 call.name.chars().take(64).collect::<String>(),
                 call.id.chars().take(64).collect::<String>(),
-                if result["ok"] == true {
-                    "completed"
-                } else {
-                    "failed"
-                },
+                if !failed { "completed" } else { "failed" },
             ));
             messages.push(Message::Tool {
                 id: call.id,
@@ -822,7 +887,22 @@ fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
         return None;
     }
     let mut request = call.arguments.clone();
-    request.as_object_mut()?.remove("request_id");
+    let normalize = matches!(request["op"].as_str(), Some("inspect" | "place"));
+    request.as_object_mut()?.retain(|key, value| {
+        if key == "request_id" {
+            return false;
+        }
+        if !normalize {
+            return true;
+        }
+        match key.as_str() {
+            "pieces" => !(value.is_null() || value.as_array().is_some_and(Vec::is_empty)),
+            "name" | "subject" | "group" | "receipt" | "page" | "revision" => {
+                !(value.is_null() || value.as_str().is_some_and(|s| s.trim().is_empty()))
+            }
+            _ => true,
+        }
+    });
     Some((request, result["error"].as_str()?.to_owned()))
 }
 

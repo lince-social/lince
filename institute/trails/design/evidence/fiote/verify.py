@@ -120,6 +120,29 @@ def check_agent(home, errors):
         errors.append("The program did not open sessions in the original and updated folders")
 
 
+def live_timings(report, folder):
+    """Keep UI timings without the draft, provider messages or clipboard."""
+    observations = []
+    for case in json.loads(report.read_text())["cases"]:
+        total = None
+        for step in case.get("steps", []):
+            name = step.get("step")
+            if name == "key Enter":
+                total = 0.0
+            if total is None:
+                continue
+            duration = step.get("ms")
+            if not isinstance(duration, (int, float)):
+                total = None
+                continue
+            total += duration
+            if name == 'wait gone button "Stop" in "Fiote Castle"':
+                observations.append(dict(case=case["case"], line=step["line"],
+                                         elapsed_ms=round(total), passed=case["passed"]))
+                total = None
+    (folder / "fiote-live-timings.json").write_text(json.dumps(observations, indent=2))
+
+
 def verify(args, home):
     errors = []
     env = dict(os.environ, HOME=str(home), TMPDIR=str(home), RUST_MIN_STACK="33554432")
@@ -159,10 +182,17 @@ def verify(args, home):
     if args.ollama_port:
         live = home / "live-list.case"
         live.write_text((HERE / "live-list.case.in").read_text().replace("@port@", str(args.ollama_port)))
-        trial = journeys([live, HERE / "live-list-reopen.case"])
+        paths = [live, HERE / "live-list-reopen.case"]
+        if args.live_workspace:
+            placement = home / "live-placement.case"
+            placement.write_text((HERE / "live-placement.case.in").read_text().replace(
+                "@port@", str(args.ollama_port)))
+            paths.extend([HERE / "live-copy.case", HERE / "live-copy-reopen.case", placement])
+        trial = journeys(paths)
         report = args.out / "fiote-live.json"
         drive(report, "--host", "headless", "--pictures", args.out, *trial.values())
         check(report, trial, "headless", errors)
+        live_timings(report, args.out)
     return errors
 
 
@@ -174,7 +204,11 @@ def main():
     parser.add_argument("--attempt", default=uuid4().hex, help="Unique ID for the status Command")
     parser.add_argument("--logic-report", type=Path, help="Reuse the logic report from the CI build step")
     parser.add_argument("--ollama-port", type=int, help="Also exercise a dedicated local Ollama server")
+    parser.add_argument("--live-workspace", action="store_true",
+                        help="Also exercise placement, Undo and independent copies on the local model")
     args = parser.parse_args()
+    if args.live_workspace and not args.ollama_port:
+        parser.error("--live-workspace requires --ollama-port")
     if args.ollama_port is not None and not 0 < args.ollama_port <= 65535:
         parser.error("Ollama needs a valid port on 127.0.0.1")
     if args.agent is None:
@@ -186,6 +220,13 @@ def main():
         args.out = Path(tempfile.mkdtemp(prefix="fiote-verification.", dir="target"))
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
+    # The directory also holds pictures and driver reports. Reserve it for
+    # one attempt so a retry cannot replace a previous run's evidence.
+    try:
+        with (args.out / ".fiote-attempt").open("x") as reservation:
+            reservation.write(args.attempt)
+    except FileExistsError:
+        parser.error("Use a fresh output directory for each attempt")
     print(f"Fiote attempt {args.attempt} in {args.out}", flush=True)
     with recording(args.out, args.attempt) as errors:
         for path in [args.binary, args.agent]:

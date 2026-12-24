@@ -438,7 +438,7 @@ fn picker(
             LayoutStyle::column()
                 .w(Sizing::Fill(1.))
                 .h(Sizing::Fill(1.))
-                .pad(4.)
+                .pad(look::FOCUS_PAD)
                 .scroll_y(),
             Visual::NONE,
         );
@@ -472,21 +472,37 @@ fn picker(
                     }
                     list.clear();
                 });
+                let mut restore = None;
                 for (id, name) in lines {
                     let n = choice(&p, w, body, &id, &name, changed);
                     if wanted.as_deref() == Some(id.as_str()) {
-                        w.set_focus(Some(n));
+                        restore = Some(n);
                     }
                     drawn.borrow_mut().push((n, id));
+                }
+                if wanted.is_some()
+                    && let Some(n) = restore.or_else(|| drawn.borrow().first().map(|v| v.0))
+                {
+                    w.set_focus(Some(n));
+                    w.reveal_after_layout(n);
                 }
             });
         });
         col
     };
-    // The stack starts with Automatic. Each Fiote adds a gap and another row.
-    let height =
-        (10. + CHOICE_HEIGHT + count as f32 * (look::COLUMN_GAP + CHOICE_HEIGHT)).min(360.);
-    popover(w, anchor, "To", [320., height], build, Some(closed))
+    // The menu can be narrower than a long name. Let the label wrap
+    // independently of the availability message, with room for the ring.
+    let owner = w.rows.item[anchor as usize];
+    let width = w.item_size(owner)[0].clamp(160., 320.);
+    let theme = w.theme_of(owner);
+    let pad = theme.padding();
+    let row = (look::BODY * look::LINE_HEIGHT * theme.font() + 4. * pad).max(CHOICE_HEIGHT);
+    let frame = 2. * (look::LINE + look::FOCUS_PAD * pad);
+    let lead = look::SMALL * look::LINE_HEIGHT * theme.font();
+    let height = (frame + lead + row + count as f32 * (look::COLUMN_GAP * theme.spacing() + row))
+        .ceil()
+        .min(360.);
+    popover(w, anchor, "To", [width, height], build, Some(closed))
 }
 
 /// One choice of the picker: a check while it is on, the face, the name and what it says; the
@@ -528,9 +544,10 @@ fn choice(
     } else {
         faces::face(w, line, id, name, "", 0, true, 20.);
     }
+    let words = look::column(w, line, 0.);
     w.label(
-        line,
-        LayoutStyle::default(),
+        words,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
         look::text(look::BODY, look::INK),
         name,
     );
@@ -550,12 +567,17 @@ fn choice(
             ""
         }
     });
-    w.bound_label(
-        line,
-        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::SMALL, SECONDARY),
-        move |w| w.read(state).into(),
-    );
+    w.effect(move |w| {
+        let note = w.read(state);
+        if !note.is_empty() {
+            w.label(
+                words,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::text(look::SMALL, SECONDARY),
+                note,
+            );
+        }
+    });
     let panel = p.clone();
     let key = id.to_owned();
     pressable(w, line, name, move |w| {
@@ -1405,6 +1427,51 @@ mod tests {
         let [x, y, width, height] = stage.node_rect(last).unwrap();
         stage.click_at([x + width / 2., y + height - 1.]);
         assert_eq!(stage.w().rows.semantics[&last].checked, Some(true));
+    }
+
+    #[test]
+    fn narrow_recipient_list_reveals_the_last_target_and_returns_to_the_trigger() {
+        use lince_content::text::keys::keysym;
+        let mut stage = test_stage(
+            [230., 420.],
+            Rc::new(|w, item, root| {
+                let p = Panel::new(w, item, "design", "", "");
+                let roster = (0..18)
+                    .map(|i| {
+                        json!({
+                            "record":format!("design-{i}"), "title":format!("Reviewer {i:02}")
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                p.data.replace(Some(Arc::new(Status {
+                    visible: json!({"fiotes":roster}),
+                    tokens: BTreeMap::new(),
+                })));
+                let changed = w.signal(());
+                to_line(&p, w, root, changed);
+            }),
+        );
+        stage.click(Role::Button, "To").unwrap();
+        let last = stage.find(Role::Button, "Reviewer 17").unwrap();
+        let popup = stage.w().rows.item[last as usize];
+        let size = stage.w().item_size(popup);
+        let item = stage.items.get_mut(&popup).unwrap();
+        item.pos = [0., 40.];
+        item.size = size;
+        item.level = lince_content::vocab::Lod::Live;
+        stage.press(keysym::END);
+        stage.pump();
+        assert_eq!(stage.w().focus.map(|f| f.1), Some(last));
+        let [x, y, width, height] = stage.node_rect(last).unwrap();
+        assert!(height > 0. && y + height <= 40. + size[1] + 1.);
+        stage.click_at([x + width / 2., y + height - 1.]);
+        assert_eq!(stage.w().rows.semantics[&last].checked, Some(true));
+        stage.press(keysym::ESCAPE);
+        stage.pump();
+        assert!(stage.find(Role::Button, "Reviewer 17").is_none());
+        stage.click(Role::Button, "To").unwrap();
+        stage.click(Role::Button, "To").unwrap();
+        assert!(stage.find(Role::Button, "Reviewer 17").is_none());
     }
 
     #[test]

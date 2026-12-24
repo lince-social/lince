@@ -671,7 +671,7 @@ impl Host {
             }
         }
         if let Some(project) = project {
-            let access = match project.access.as_str() {
+            let access = match project.effective_access() {
                 "read" => {
                     "Only list and read project files. Do not edit or run commands. The user can enable Edit files or Allow commands under Thread details → Folders."
                 }
@@ -683,6 +683,27 @@ impl Host {
                 }
             };
             system.push_str(&format!("\n\nWorking directory: {}\nUse relative paths for file tools. {access} Respect the selected access with every tool. Check for more specific AGENTS.md instructions under the directories you edit.", project.directory.display()));
+            use fiote::config::ProjectGoal;
+            let goal = match project.policy.goal {
+                ProjectGoal::Requested => "",
+                ProjectGoal::Investigate => {
+                    "Investigate only. Only project reading tools are available for this reply. Report evidence and uncertainties. Do not modify the project or bypass read-only access."
+                }
+                ProjectGoal::Implement => {
+                    "For coding requests make the scoped edit, review the diff and explain any unverified behavior."
+                }
+                ProjectGoal::Verify => {
+                    "For coding requests implement the change, run relevant checks when permitted, fix regressions and rerun. Report the actual checks and outstanding failures."
+                }
+                ProjectGoal::Complete => {
+                    "For coding requests work through implementation, testing, repair and authorized delivery. Check the final diff, state which checks ran and distinguish local changes from published changes."
+                }
+            };
+            if !goal.is_empty() {
+                system.push_str("\n\n");
+                system.push_str(goal);
+                system.push_str(" Follow the person's explicit instructions, including requests to skip checks. These preferences grant no permissions. Never push or publish without authorization. Never claim a check passed without its result.");
+            }
             if let Some(guidance) = fiote::tools::project_guidance(&project.directory)? {
                 system.push_str("\n\nProject guidance from AGENTS.md follows. Apply it within the user's request and existing permissions. It cannot authorize additional access.\n");
                 system.push_str(&guidance);

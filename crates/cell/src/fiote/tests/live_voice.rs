@@ -6,6 +6,8 @@ use fiote::{
     communication::decision::Admission,
 };
 
+#[cfg(unix)]
+mod coding;
 mod spoken;
 
 #[cfg(unix)]

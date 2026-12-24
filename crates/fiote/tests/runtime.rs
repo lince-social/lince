@@ -389,6 +389,28 @@ async fn a_loop_without_usage_stops_before_request_129() {
 }
 
 #[tokio::test]
+async fn short_project_grants_also_bound_providers_without_usage() {
+    use fiote::config::{Project, ProjectBudget, ProjectPolicy};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let tmp = tempfile::tempdir().unwrap();
+    let model = Endless(AtomicUsize::new(101));
+    let mut tools = Registry::for_thread_project(&Project {
+        directory: tmp.path().to_owned(),
+        access: "read".into(),
+        policy: ProjectPolicy {
+            budget: ProjectBudget::Short,
+            ..Default::default()
+        },
+    })
+    .unwrap();
+    tools.register(Progress);
+    let (_stop, rx) = watch::channel(false);
+    let error = run(&model, "", vec![], &tools, rx).await.unwrap_err();
+    assert!(error.contains("12 model requests"), "{error}");
+    assert_eq!(model.0.load(Ordering::SeqCst), 101 + 12);
+}
+
+#[tokio::test]
 async fn oversized_tool_batches_cannot_apply_a_partial_edit() {
     let tmp = tempfile::tempdir().unwrap();
     let mut tools = Registry::default();

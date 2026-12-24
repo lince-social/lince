@@ -1,6 +1,9 @@
 use super::*;
 
 #[cfg(unix)]
+mod bridge;
+
+#[cfg(unix)]
 #[tokio::test]
 async fn external_clients_restore_scopes_reject_stale_edits_and_revoke_the_listener() {
     let (host, _, _root, record, _) = fixture(false).await;
@@ -19,9 +22,12 @@ async fn external_clients_restore_scopes_reject_stale_edits_and_revoke_the_liste
     let editor = &config["mcpServers"]["lince"];
     assert_eq!(editor["args"], json!(["--mcp-stdio"]));
     assert_eq!(&editor["env"]["LINCE_MCP_PAIRING"], id);
+    let directory = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     assert_eq!(
         editor["env"]["XDG_RUNTIME_DIR"].as_str(),
-        std::env::var("XDG_RUNTIME_DIR").ok().as_deref()
+        directory.to_str()
     );
     let token = editor["env"]["LINCE_MCP_TOKEN"].as_str().unwrap();
     assert!(transport::mcp::paired::valid_token(token));
@@ -31,11 +37,12 @@ async fn external_clients_restore_scopes_reject_stale_edits_and_revoke_the_liste
         .unwrap();
     let toml = toml.unwrap();
     let (server, environment) = toml.0.split_once("[mcp_servers.lince.env]").unwrap();
-    assert!(
-        server
-            .lines()
-            .any(|line| line == r#"env_vars = ["XDG_RUNTIME_DIR"]"#)
+    assert!(!server.contains(token));
+    let expected = format!(
+        "XDG_RUNTIME_DIR = {}",
+        json!(directory).to_string().replace('\u{7f}', "\\u007f")
     );
+    assert!(environment.lines().any(|line| line == expected));
     assert!(environment.contains(token));
     assert!(!listing.to_string().contains(token));
 
@@ -60,6 +67,12 @@ async fn external_clients_restore_scopes_reject_stale_edits_and_revoke_the_liste
         .await
         .unwrap();
     assert_eq!(list[0]["listening"], false);
+    assert!(
+        reopened
+            .external_agents(json!({"op":"copy","id":id,"revision":3,"toml":true}))
+            .await
+            .is_err()
+    );
     let (list, _) = reopened
         .external_agents(json!({"op":"revoke","id":id,"revision":3}))
         .await

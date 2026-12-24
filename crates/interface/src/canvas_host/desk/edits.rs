@@ -962,6 +962,32 @@ impl Session {
             if receipt.hash != hash {
                 return Err("Choose a new request_id for a changed operation".into());
             }
+            // A receipt proves a write happened. It cannot establish that
+            // the Castle is still beside the sending Fiote after a hand edit.
+            if r["op"] == "place" {
+                if receipt.undone
+                    || !work.live()
+                    || receipt.result["verified"] != true
+                    || receipt.created.len() != 1
+                    || receipt
+                        .created
+                        .iter()
+                        .any(|(&id, digest)| fingerprint(scene, id) != *digest)
+                    || !receipt
+                        .anchor
+                        .is_some_and(|(id, digest)| fingerprint(scene, id) == digest)
+                {
+                    return Err("This placement is no longer confirmed. Inspect the workspace again before making a change.".into());
+                }
+                let mut result = self.inspect(scene)?;
+                for key in ["placed", "receipt", "status"] {
+                    result[key] = receipt.result[key].clone();
+                }
+                result["replayed"] = json!(true);
+                result["verified"] = json!(true);
+                result["placement_current"] = json!(true);
+                return Ok(result);
+            }
             let mut result = receipt.result.clone();
             result["replayed"] = json!(true);
             result["undone"] = json!(receipt.undone);
@@ -1104,6 +1130,7 @@ impl Session {
                 result: result.clone(),
                 inverse,
                 created,
+                anchor: work.placement.map(|(id, _)| (id, fingerprint(scene, id))),
                 undone: false,
             },
         );

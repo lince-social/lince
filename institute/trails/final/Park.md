@@ -1,14 +1,35 @@
 # Park
 
-[Final](README.md) · [Geist software audit](Geist.md)
+[Final](README.md) · [Geist acceptance criteria](../../../crates/cell/GEIST-ACCEPTANCE.md) · [Display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing)
 
 <a id="park"></a>
 
-## Wait for the owner
+**On hold until the owner explicitly requests Park.** Keep both the Geist audit and the display tests out of the regular rotation. Do not schedule, build or run either phase while Park is on hold.
 
-- [ ] **On hold until the owner explicitly requests Park.** Do not schedule, build or run this batch during the rotation. These are the three [display checks in chapter 24](design/24-Verification.lingua). Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
+## 1. Verify Geist on the Park revision
 
-Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Verify the revision and SHA-256 of the [Actions display build](../../../.github/workflows/geist-display.yml) before starting. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
+Start with the commit intended for the display tests. Check for a completed [Geist integration](../../../.github/workflows/geist.yml) run on that commit with acceptance enabled. If none qualifies, run the workflow on `main` with `acceptance=true`.
+
+From the repository root at the chosen commit, set `run` to the successful integration run ID and use the [verified downloader](../../../.github/scripts/geist_download.py).
+
+```sh
+revision=$(git rev-parse HEAD)
+python3 -IB .github/scripts/geist_download.py "${run:?Set run to the Geist integration run ID}" audit "$revision"
+```
+
+- [ ] Retain all four receipts (acceptance, regular, optimized and desktop) and `audit.json` under `target/geist-audit/`. Verify the run ID, attempt, revision and hashes. All four must come from **one successful attempt**. Collect a fresh complete run if evidence is missing or mixed.
+- [ ] Confirm that the interface worker ran with enforced process limits. Check staging, cancellation, rail splitting, refusal and reopening the resulting bench through the engineering worker.
+- [ ] Confirm 27 passing contracts with none skipped, evidence for all 16 groups, complete software and native coverage, and no unresolved source or case gaps. All 64 trials must match the regular results in both the optimized and desktop comparisons.
+
+If a check fails, retain the evidence and finish independent checks. Reproduce failures with the [focused checks](../../../.github/scripts/geist_focus.sh) in the Nix shell using a scratch HOME and XDG directories. Set `LINCE_GEIST_TEST_WORKER` to the actual `lince-interface` executable and leave `LINCE_MCP_TEST_BIN` unset. Agree on fixes with the owner, add regression tests, push the fixes together and repeat the audit on the new commit. Begin display testing only after that commit passes.
+
+[Run 51628823680](https://github.com/lince-social/lince/actions/runs/51628823680), attempt 1, passed the software audit on `eabb9ef1b3ea85c385101b7ff2ee728320c5e705`. Its receipts apply only to that revision. Physical timing remains unmeasured.
+
+## 2. Measure the same revision on Park
+
+Verify that the [Actions display build](../../../.github/workflows/geist-display.yml) matches the revision in `audit.json`. Check its SHA-256 using the [artifact procedure](../../../.github/park-fixtures/geist/README.md#prepare-the-artifact) before reserving the laptop. These are the three [display checks in chapter 24](design/24-Verification.lingua). Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
+
+Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
 
 | What the user should see | How to verify it | When it passes |
 |---|---|---|

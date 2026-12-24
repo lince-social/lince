@@ -80,6 +80,10 @@ pub(crate) fn report(interval: &Value, trace: &FrameEvidence, painted: bool) -> 
     // after the fence signalled. A GPU duration alone cannot establish this.
     if painted && frames.iter().any(|f| {
         f.t_gpu_done == 0 || f.t_gpu_done < f.t_submitted || f.t_gpu_done > f.t_presented
+            || f.t_latch > f.t_inputs || f.t_inputs > f.t_built || f.t_built > f.t_submitted
+            // Submission is timestamped after queuing. GPU work can
+            // overlap that call, but cannot predate this frame's latch.
+            || u64::from(f.gpu_total_ns) > f.t_gpu_done.saturating_sub(f.t_latch)
             || f.target_vblank == 0 || f.target_vblank > f.t_presented
             || f.late != (f.t_presented - f.target_vblank > trace.period_ns / 2)
     }) {
@@ -212,6 +216,9 @@ mod tests {
         let at_limits = report(&interval, &trace, true);
         assert_eq!(at_limits["press_p95_ms"], 33.);
         assert_eq!(at_limits["passed"], true, "{at_limits}");
+        trace.frames[0].gpu_total_ns = 3;
+        assert_eq!(report(&interval, &trace, true)["complete"], false);
+        trace.frames[0] = frame;
         for time in [0, 201, 33_000_101] {
             trace.frames[0].t_gpu_done = time;
             assert_eq!(report(&interval, &trace, true)["complete"], false);

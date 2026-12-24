@@ -8,7 +8,30 @@ if [[ ! -s "$sources" ]]; then
 fi
 [[ -s "$sources" ]] || { echo 'Missing Ubuntu package sources' >&2; exit 1; }
 options=(-o "Dir::Etc::sourcelist=$sources" -o 'Dir::Etc::sourceparts=-' -o 'Acquire::Retries=3')
-if [[ ${1:-} == --update ]]; then
+if [[ ${1:-} == --mirror-fallback ]]; then
+  shift
+  # Some hosted runners get a trickle of data from the Azure mirror,
+  # which resets apt's inactivity timeout indefinitely. Limit only the
+  # fetch phase. Never interrupt dpkg while it is installing packages.
+  if ! sudo timeout --kill-after=30s 3m apt-get "${options[@]}" update ||
+     ! sudo timeout --kill-after=30s 5m apt-get "${options[@]}" \
+          install -y --no-install-recommends --download-only "$@"; then
+    temporary=$(mktemp -d)
+    trap 'rm -rf -- "$temporary"' EXIT
+    alternate="$temporary/${sources##*/}"
+    sed 's|://azure\.archive\.ubuntu\.com/|://archive.ubuntu.com/|g' "$sources" >"$alternate"
+    if cmp -s "$sources" "$alternate"; then
+      echo 'The Ubuntu package fetch failed and there is no Azure mirror to replace.' >&2
+      exit 1
+    fi
+    echo 'Retrying the package fetch from archive.ubuntu.com' >&2
+    options[1]="Dir::Etc::sourcelist=$alternate"
+    sudo timeout --kill-after=30s 3m apt-get "${options[@]}" update
+    sudo timeout --kill-after=30s 8m apt-get "${options[@]}" \
+      install -y --no-install-recommends --download-only "$@"
+  fi
+  options+=(--no-download)
+elif [[ ${1:-} == --update ]]; then
   shift
   sudo apt-get "${options[@]}" update
 fi

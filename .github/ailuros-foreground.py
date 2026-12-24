@@ -8,6 +8,7 @@ reports, including every earlier attempt.
 import argparse
 import json
 import math
+import os
 import re
 import statistics
 import sys
@@ -17,6 +18,9 @@ CASE = "ailuros_workspace_interaction"
 WORKLOAD = "ailuros.workspace-interaction"
 LIMIT = 1.25
 PERIOD_NS = 16_666_667
+BLINK_NS = 500_000_000
+BACKGROUND = "256 timed Blink lamps with an observer, in the Ailuros Background Room"
+VISITS = 25
 
 
 def require(condition, message):
@@ -28,36 +32,76 @@ def digest(value):
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
-def check_room(room, label):
+def natural(n):
+    return type(n) is int and n >= 0
+
+
+def check_machine(machine):
+    """Equal records are useful only if both actually identify the installation."""
+    def named(s):
+        return isinstance(s, str) and s.strip().casefold() not in (
+            "", "unknown", "unavailable", "not recorded", "n/a")
+
+    require(all(named(machine.get(k)) for k in (
+        "version", "machine", "os", "kernel", "cpu", "power_mode", "random_seed"))
+        and isinstance(machine.get("gpu"), list) and machine["gpu"]
+        and all(named(gpu) for gpu in machine["gpu"])
+        and all(natural(machine.get(k)) and machine[k] > 0 for k in (
+            "logical_cpus", "memory_kib", "backend_threads"))
+        and re.fullmatch(r"max|[1-9]\d*", str(machine.get("memory_allowance")))
+        and machine.get("refresh", {}).get("offscreen") is True
+        and isinstance(machine.get("worker_limits"), dict) and machine["worker_limits"]
+        and all(isinstance(limits, dict) and all(natural(limits.get(k)) and limits[k] > 0
+                                                  for k in ("memory_bytes", "cores", "wall_ms", "max_inputs"))
+                for limits in machine["worker_limits"].values()),
+        "incomplete machine, clock or worker record")
+    recipe, = machine["inputs"]
+    require(recipe.get("display") == "1600x900" and recipe.get("scale") == 1.0
+            and recipe.get("providers") == [], "unexpected or missing display, scale or providers")
+
+
+def check_room(room, label, elapsed_ns=None):
     """Reconcile both endpoints, including a snapshot between timer batches."""
     start, end = room["start"], room["end"]
     for point in (start, end):
-        require(point["running"] and point["observed"] and point["solvers"] == 0
+        require(point["running"] is True and point["observed"] is True and point["solvers"] == 0
                 and point["copies"] == point["timers"] == 256,
                 f"{label}: not an observed 256-timer room")
+        require(all(natural(point[k]) for k in (
+            "edges", "timer_events", "simulated_ns", "least_edges", "most_edges", "backlog", "steps")),
+            f"{label}: invalid lamp clocks or counts")
         cycles, part = divmod(point["edges"], 256)
+        # The scheduler stops one nanosecond before an unfinished deadline.
+        # If another complete batch is due, all 256 timers can be pending.
+        complete, offset = divmod(point["simulated_ns"], BLINK_NS)
         require(cycles >= 0 and point["edges"] == point["timer_events"]
                 and point["least_edges"] == cycles
                 and point["most_edges"] == cycles + bool(part)
-                and part % 64 == 0 and point["backlog"] in (256, (-part) % 256),
+                and cycles == complete and part % 64 == 0
+                and (not point["backlog"] or offset == BLINK_NS - 1)
+                and point["backlog"] in (256, (-part) % 256),
                 f"{label}: missing, staggered or unexplained lamp transitions")
     ns = end["simulated_ns"] - start["simulated_ns"]
-    period = 500_000_000
+    # The timed room sleeps between deadlines. Each boundary can see the
+    # last completed wake-up, at most one half-cycle behind wall time.
+    if elapsed_ns is not None:
+        require(abs(ns - elapsed_ns) <= BLINK_NS,
+                f"{label}: lamp progress disagrees with foreground elapsed time")
     require(room["passed"] and start["steps"] == end["steps"]
             and room["edges"] == room["timer_events"] == end["edges"] - start["edges"] > 0
             and room["sim_ns"] == ns > 0
             and end["least_edges"] >= start["least_edges"]
-            and end["most_edges"] >= start["most_edges"]
-            and max(0, end["least_edges"] - start["most_edges"]) >= ns // period - 1
-            and end["most_edges"] - start["least_edges"] <= (ns + period - 1) // period + 1,
+            and end["most_edges"] >= start["most_edges"],
             f"{label}: timed room did not progress with the foreground")
 
 
 def check_frames(entry, label, instrumented):
+    require(natural(entry["t0_ns"]) and natural(entry["t1_ns"])
+            and entry["t0_ns"] < entry["t1_ns"], f"{label}: invalid interval clocks")
     on, late, unknown = (entry[key] for key in ("on_time", "late", "unknown"))
     count = on + late
     require(all(type(n) is int for n in (on, late, unknown))
-            and on > 0 and late >= 0 and unknown == 0 and on * 100 >= 99 * count,
+            and count >= VISITS and late >= 0 and unknown == 0 and on * 100 >= 99 * count,
             f"{label}: missing or late callbacks ({on} on time, {late} late, {unknown} unknown)")
     if not instrumented:
         require(all(entry.get(k) is None for k in ("events", "jobs", "presses", "frames")),
@@ -66,13 +110,14 @@ def check_frames(entry, label, instrumented):
     require(entry["events"] == 175 and entry["jobs"] == 0 and entry["presses"] == 200,
             f"{label}: expected 25 visits, 175 events, 200 presses and no jobs")
     f, render = entry["frames"], entry["render"]
-    require(f["passed"] and f["complete"] and not f["open"]
+    require(f["passed"] is True and f["complete"] is True and not f["open"]
             and not f["continuous_at_rest"] and abs(f["refresh_hz"] - 60) < 0.001
             and math.isclose(f["on_time_fraction"], on / count),
             f"{label}: frame limits, rest or callback trace failed")
     serials = set(f["serials"])
     misses = {m["serial"]: m for m in f["misses"]}
-    require(len(f["serials"]) == len(serials) == count and f["serials"] == sorted(serials)
+    require(all(natural(s) for s in serials)
+            and len(f["serials"]) == len(serials) == count and f["serials"] == sorted(serials)
             and len(f["misses"]) == len(misses) == late
             and all(m["late"] and m["serial"] in serials
                     and entry["t0_ns"] <= m["t_presented"] < entry["t1_ns"]
@@ -81,7 +126,7 @@ def check_frames(entry, label, instrumented):
                     for m in f["misses"]),
             f"{label}: incomplete callback serials or misses")
     cpu = f["stage_cpu_ms"]
-    require(render["complete"] and render["gpu_complete"]
+    require(render["complete"] is True and render["gpu_complete"] is True
             and len(cpu) == len(render["stage_cpu_ns"]) == len(render["gpu_ns"]) == count
             and all(type(ns) is int and ns > 0 for ns in render["gpu_ns"])
             and all(type(ns) is int and ns > 0 and math.isclose(t, ns / 1e6)
@@ -92,10 +137,13 @@ def check_frames(entry, label, instrumented):
             f"{label}: Stage median is {median} ms")
     # A late repaint need not answer a button. Match its clocks and costs
     # against the same frame in the ordered samples even if no press names it.
+    gpu = dict(zip(f["serials"], render["gpu_ns"], strict=True))
     for i, serial in enumerate(f["serials"]):
         if serial in misses:
             m = misses[serial]
-            require(0 < m["t_latch"] <= m["t_inputs"] <= m["t_built"] <= m["t_submitted"]
+            require(natural(m["covers_input"]) and natural(m["serial"])
+                    and m["gpu_total_ns"] <= m["t_gpu_done"] - m["t_latch"]
+                    and 0 < m["t_latch"] <= m["t_inputs"] <= m["t_built"] <= m["t_submitted"]
                     and m["cpu_ns"] == render["stage_cpu_ns"][i]
                     and m["gpu_total_ns"] == render["gpu_ns"][i],
                     f"{label}: inconsistent clocks or costs for late frame {serial}")
@@ -106,13 +154,20 @@ def check_frames(entry, label, instrumented):
     presentations = {serial: tuple(m[k] for k in (
         "t_latch", "t_inputs", "t_built", "t_submitted", "t_gpu_done", "t_presented",
         "covers_input", "target_vblank")) for serial, m in misses.items()}
+    previous = None
     for p in presses:
         ns = p["presented_ns"] - p["received_ns"]
         # Several replies can reach a single frame during the last input drain.
         # They must agree on that frame's frozen coverage, clocks and presentation.
         stamp = tuple(p[k] for k in ("latch_ns", "inputs_ns", "built_ns", "submitted_ns",
                                      "gpu_done_ns", "presented_ns", "covers_input", "target_ns"))
-        require(p["serial"] in serials and p["seq"] <= p["covers_input"]
+        require(all(natural(v) for v in (*stamp, p["seq"], p["serial"], p["received_ns"],
+                                         p["routed_ns"], p["answered_ns"]))
+                and p["serial"] in serials and p["seq"] <= p["covers_input"]
+                and (previous is None or (
+                    previous["seq"] < p["seq"] and previous["received_ns"] <= p["received_ns"]
+                    and previous["serial"] <= p["serial"]))
+                and gpu[p["serial"]] <= p["gpu_done_ns"] - p["latch_ns"]
                 and entry["t0_ns"] <= p["received_ns"] <= p["routed_ns"] <= p["answered_ns"]
                 <= p["inputs_ns"] <= p["built_ns"] <= p["submitted_ns"]
                 and type(p["gpu_done_ns"]) is int
@@ -124,6 +179,12 @@ def check_frames(entry, label, instrumented):
                 and math.isclose(p["ms"], ns / 1e6, abs_tol=0.000001),
                 f"{label}: unmatched or inconsistent press {p['seq']}")
         durations.append(ns)
+        previous = p
+    # Misses can be repaints without any input. Check their position too.
+    ordered = [presentations[k] for k in f["serials"] if k in presentations]
+    require(all(first[5] <= second[5] and first[6] <= second[6]
+                for first, second in zip(ordered, ordered[1:])),
+            f"{label}: presentations out of order")
     p95 = sorted(durations)[math.ceil(len(durations) * 0.95) - 1]
     require(p95 <= 33_000_000 and math.isclose(p95 / 1e6, f["press_p95_ms"]),
             f"{label}: press p95 is {p95 / 1e6} ms")
@@ -159,14 +220,13 @@ def check_totals(attempt, measured, label, accepted):
                     f"{label}: {key} requires review")
 
 
-def paired_rows(case, machine, temp, instrumented):
+def paired_rows(case, machine, temp, instrumented, directories):
     paired = case["paired"]
     attempts = paired["attempts"]
     require(paired["trials"] == 5 and attempts and paired["comparison"]["state"] == "compared"
             and attempts[-1]["comparison"] == paired["comparison"],
             f"{temp}: incomplete paired comparison")
     expected = None
-    directories = set()
     for n, attempt in enumerate(attempts):
         require(attempt["attempt"] == n, f"{temp}: missing attempt")
         for side, name in enumerate(("candidate", "baseline")):
@@ -179,9 +239,10 @@ def paired_rows(case, machine, temp, instrumented):
                         and row["position"] == (i + side) % 2
                         and attempt["order"][i][row["position"]] == name,
                         f"{label}: missing or out of order")
-                require(row["directory"] and row["directory"] not in directories
+                profile = os.path.normpath(row["directory"])
+                require(profile not in (".", "/") and profile not in directories
                         and row["cache_state"] == "populated", f"{label}: reused or cold profile")
-                directories.add(row["directory"])
+                directories.add(profile)
                 m = row["measurement"]
                 if expected is None:
                     expected = m
@@ -210,7 +271,7 @@ def paired_rows(case, machine, temp, instrumented):
                         and math.isclose(row["throughput"]["value"], 1000 / entry["ms"]),
                         f"{label}: inconsistent time or throughput")
                 if temp == "mixed":
-                    check_room(entry["background"], label)
+                    check_room(entry["background"], label, entry["t1_ns"] - entry["t0_ns"])
                 else:
                     require(not entry.get("background"), f"{label}: unexpected background")
                 check_frames(entry, label, instrumented)
@@ -218,14 +279,15 @@ def paired_rows(case, machine, temp, instrumented):
     return attempts[-1]["candidate"]["runs"], attempts[-1]["baseline"]["runs"]
 
 
-def read_version(report, temp, qualify, cross_check=False):
+def read_version(report, temp, qualify, cross_check=False, *, directories=None):
     require(report["failed"] == 0 and not report["stopped"], f"{temp}: incomplete run")
     case, = report["cases"]
     require(case["case"] == CASE and case["passed"], f"{temp}: failed or wrong task")
     cost = report["cost"]
     machine = cost["installation"].copy()
     require(machine.pop("temperature") == temp, f"expected {temp}")
-    require((machine.pop("background") != "none") == (temp == "mixed"), "wrong background")
+    require(machine.pop("background") == (BACKGROUND if temp == "mixed" else "none"),
+            "wrong background workload")
     require(machine["build"] == "release" and machine["scratch_profile"], "need a scratch release")
     require(digest(cost["binaries"]["candidate_sha256"]), "invalid candidate executable identity")
     baseline = []
@@ -237,7 +299,12 @@ def read_version(report, temp, qualify, cross_check=False):
         require(digest(cost["binaries"]["baseline_sha256"])
                 and cost["binaries"]["candidate_sha256"] != cost["binaries"]["baseline_sha256"],
                 "invalid or repeated baseline executable identity")
-        rows, baseline = paired_rows(case, machine, temp, qualify)
+        check_machine(machine)
+        require(machine.get("measure") is qualify and machine.get("heap_audit") is qualify
+                and machine.get("test_clock") is True,
+                "unexpected scale build features for this instrumentation mode")
+        rows, baseline = paired_rows(case, machine, temp, qualify,
+                                     set() if directories is None else directories)
     else:
         rows = [dict(case, workloads=report["workloads"])]
     samples = []
@@ -258,6 +325,8 @@ def read_version(report, temp, qualify, cross_check=False):
                     f"{label}: no progressing room")
         inputs = row["measurement"].copy()
         staged = inputs["staged"]
+        require(len(staged) == len({name for name, _ in staged}),
+                f"{label}: duplicated staged input")
         inputs["staged"] = [s for s in staged if s[0] != "background-room"]
         require(len(staged) - len(inputs["staged"]) == int(temp == "mixed"),
                 f"{label}: missing or unexpected Blink input")
@@ -268,8 +337,9 @@ def read_version(report, temp, qualify, cross_check=False):
 
 def compare(warm, mixed, qualify, cross_check=False):
     require(not (qualify and cross_check), "choose one instrumentation mode")
-    w_host, w_build, w, base_w = read_version(warm, "warm", qualify, cross_check)
-    m_host, m_build, m, base_m = read_version(mixed, "mixed", qualify, cross_check)
+    directories = set()
+    w_host, w_build, w, base_w = read_version(warm, "warm", qualify, cross_check, directories=directories)
+    m_host, m_build, m, base_m = read_version(mixed, "mixed", qualify, cross_check, directories=directories)
     require(w_host == m_host and w_build == m_build, "host, build, workload or cache state changed")
     require(all(r[1:] == w[0][1:] for r in w + m), "foreground inputs or press counts changed")
     a, b = [r[0] for r in w], [r[0] for r in m]

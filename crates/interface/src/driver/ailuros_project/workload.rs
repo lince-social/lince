@@ -134,6 +134,7 @@ pub(crate) fn background(w: &mut lince_content::world::World) -> Option<Backgrou
 }
 
 pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value {
+    const HALF: u64 = 500_000_000;
     let steady = |room: Background| {
         // The 256 identical timers start together. A snapshot may land
         // between two of the scheduler's 64-event batches at one deadline.
@@ -146,7 +147,13 @@ pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value
         // copies must still be due. Disallow staggered or invented counts.
         let full = room.edges / 256;
         let part = (room.edges % 256) as usize;
-        room.least_edges == full
+        // The scheduler stops one nanosecond before an unfinished
+        // deadline. The complete cycles must match this endpoint too,
+        // even if an offset would cancel out of the measured duration.
+        full == room.simulated_ns / HALF
+            && (room.backlog == 0 || room.simulated_ns % HALF == HALF - 1)
+            && room.timer_events == room.edges
+            && room.least_edges == full
             && room.most_edges == full + u64::from(part != 0)
             && part.is_multiple_of(super::lamps::BATCH)
             && (room.backlog == (256 - part) % 256 || room.backlog == 256)
@@ -159,13 +166,7 @@ pub(crate) fn mixed(start: Option<Background>, end: Option<Background>) -> Value
         steady(a) && steady(b) && a.steps == b.steps
             && edges.is_some_and(|n| n > 0) && events == edges
             && simulated.is_some_and(|ns| {
-                // The timed Blink lamp has one deadline every 500 ms. The
-                // snapshots can straddle a partial batch at either end.
-                const HALF: u64 = 500_000_000;
-                ns > 0 && b.least_edges >= a.least_edges
-                    && b.most_edges >= a.most_edges
-                    && b.least_edges.saturating_sub(a.most_edges) >= (ns / HALF).saturating_sub(1)
-                    && b.most_edges - a.least_edges <= ns.div_ceil(HALF) + 1
+                ns > 0 && b.least_edges >= a.least_edges && b.most_edges >= a.most_edges
             })
     });
     json!({
@@ -330,11 +331,20 @@ pub(crate) fn check_version(
         {
             gaps.push(format!("{id} at line {line} lacks its interval or clock readings"));
         }
-        if result["temperature"] == "mixed" && row["background"]["passed"] != true {
-            let background = &row["background"];
+        let background = &row["background"];
+        // Blink sleeps between transitions. At each boundary its last
+        // completed wake can lag the foreground by up to one half-cycle.
+        let progressed = background["sim_ns"].as_u64().is_some_and(|ns| {
+            row["t0_ns"].as_u64().zip(row["t1_ns"].as_u64())
+                .and_then(|(a, b)| b.checked_sub(a))
+                .is_some_and(|wall| wall > 0 && ns.abs_diff(wall) <= 500_000_000)
+        });
+        if result["temperature"] == "mixed"
+            && (background["passed"] != true || !progressed)
+        {
             if background["start"].is_object()
                 && background["end"].is_object()
-                && background["passed"] == false
+                && (background["passed"] == false || !progressed)
             {
                 decided("256 timed lamps advance during the foreground workload");
             }
@@ -385,7 +395,7 @@ pub(crate) fn check_version(
                 let timing = row["on_time"].as_u64().zip(row["late"].as_u64());
                 let enough = timing.is_some_and(|(on, late)| {
                     let total = u128::from(on) + u128::from(late);
-                    total > 0 && u128::from(on) * 100 >= total * 99
+                    total >= 25 && u128::from(on) * 100 >= total * 99
                 });
                 if row["unknown"] != 0 || !enough {
                     if row["unknown"] == 0 && timing.is_some_and(|(on, late)| on > 0 || late > 0) {
@@ -467,7 +477,8 @@ mod tests {
         assert!(compare(end));
         assert!(!compare(start));
         assert!(compare(Background {
-            edges: 64, timer_events: 64, least_edges: 0, backlog: 192, ..end
+            edges: 64, timer_events: 64, least_edges: 0, backlog: 192,
+            simulated_ns: 499_999_999, ..end
         }));
         assert!(!compare(Background { least_edges: 0, most_edges: 2, ..end }));
         assert!(!compare(Background {
@@ -487,9 +498,18 @@ mod tests {
         };
         assert!(compare(measured));
         assert!(compare(Background {
-            edges: 12_864, timer_events: 12_864, most_edges: 51, backlog: 192, ..measured
+            edges: 12_864, timer_events: 12_864, most_edges: 51, backlog: 192,
+            simulated_ns: 25_499_999_999, ..measured
         }));
         assert!(!compare(Background { timer_events: 257, ..end }));
+        assert!(!compare(Background { backlog: 256, ..end }));
+        assert_eq!(
+            mixed(
+                Some(Background { simulated_ns: 3_600_000_000_100, ..start }),
+                Some(Background { simulated_ns: 3_600_500_000_100, ..end }),
+            )["passed"],
+            false
+        );
         assert!(!compare(Background { simulated_ns: 100, ..end }));
         assert!(!compare(Background { steps: 26, ..end }));
         assert!(!compare(Background { timers: 255, ..end }));
@@ -511,10 +531,10 @@ mod tests {
             edges: 256, timer_events: 256, least_edges: 1, most_edges: 1,
             simulated_ns: 500_000_000, ..start
         };
-        let check_run = |room, events: Option<u64>| {
+        let check_run = |room, events: Option<u64>, wall: u64| {
             let mut run = json!({
                 "passed": true, "temperature": "mixed", "steps": [{"line": 2, "detail": {
-                    "workload": "ailuros.workspace-interaction", "t1_ns": 10, "ms": 8.,
+                    "workload": "ailuros.workspace-interaction", "t0_ns": 0, "t1_ns": wall, "ms": wall as f64 / 1e6,
                     "cpu_ms": 4., "instrumentation": "off", "events": events,
                     "on_time": 99, "late": 1, "unknown": 0,
                     "background": mixed(Some(start), room)
@@ -523,10 +543,11 @@ mod tests {
             check(&case, &mut run, false, true);
             run["passed"] == true
         };
-        assert!(check_run(Some(end), None));
-        assert!(!check_run(Some(start), None));
-        assert!(!check_run(None, None));
-        assert!(!check_run(Some(end), Some(0)));
+        assert!(check_run(Some(end), None, 500_000_000));
+        assert!(!check_run(Some(end), None, 25_000_000_000));
+        assert!(!check_run(Some(start), None, 500_000_000));
+        assert!(!check_run(None, None, 500_000_000));
+        assert!(!check_run(Some(end), Some(0), 500_000_000));
     }
 
     #[test]
@@ -537,7 +558,7 @@ mod tests {
         ).unwrap();
         for (on, late, unknown, passed) in [
             (99, 1, 0, true), (850, 9, 0, false), (851, 8, 0, true),
-            (0, 0, 0, false), (100, 0, 1, false),
+            (0, 0, 0, false), (1, 0, 0, false), (100, 0, 1, false),
         ] {
             let mut run = json!({"passed":true, "steps":[{"line":2, "detail":{
                 "workload":"ailuros.workspace-interaction", "t1_ns":10, "ms":8., "cpu_ms":4.,

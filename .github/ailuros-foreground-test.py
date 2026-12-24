@@ -63,12 +63,17 @@ def report(temp, measured=True):
     if mixed:
         staged.append(["background-room", ROOM])
     features = dict(measure=measured, heap_audit=measured, test_clock=True, jemalloc=False,
-                    placement_test=False, worker_limits={"threads": 2}, instrumented=measured,
+                    placement_test=False, worker_limits={"job.test": dict(
+                        cores=2, memory_bytes=1 << 30, wall_ms=10000, max_inputs=32)}, instrumented=measured,
                     host="headless")
-    machine = dict(features, temperature=temp, background="Blink" if mixed else "none",
+    machine = dict(features, temperature=temp, background=checker["BACKGROUND"] if mixed else "none",
+                   version="0.1.0", machine="fixture", os="Linux", kernel="6.12", cpu="x86_64",
+                   gpu=["0x1234:0x5678"], logical_cpus=8, memory_kib=1 << 24,
+                   memory_allowance="max", power_mode="balanced", random_seed="none used",
                    build="release", scratch_profile=True, cache_state="populated",
                    refresh=dict(period_ns=16_666_667, offscreen=True), backend_threads=2,
-                   inputs=[dict(case=CASE, sha256=RECIPE)], assets={"Divider.ailuros": DIVIDER})
+                   inputs=[dict(case=CASE, sha256=RECIPE, display="1600x900", scale=1., providers=[])],
+                   assets={"Divider.ailuros": DIVIDER})
     inputs = dict(features, threads=2, period_ns=16_666_667, divider=DIVIDER, recipe=RECIPE,
                   optimized=True, staged=staged)
     versions = ["candidate", "baseline"]
@@ -159,6 +164,8 @@ class PaintedWorkspace(unittest.TestCase):
 
     def test_batch_needs_the_due_remainder(self):
         b = self.entry["background"]
+        b["start"]["simulated_ns"] = 1_499_999_999
+        b["sim_ns"] = b["end"]["simulated_ns"] - b["start"]["simulated_ns"]
         for part, backlog in ((3, 0), (4, 0), (64, 0), (64, 192)):
             b["start"].update(edges=512+part, timer_events=512+part, most_edges=3, backlog=backlog)
             b.update(edges=12_800-part, timer_events=12_800-part)
@@ -166,6 +173,75 @@ class PaintedWorkspace(unittest.TestCase):
                 self.assertEqual(compare(self.warm, self.mixed, True)["state"], "compared")
             else:
                 self.reject("lamp transitions")
+
+    def test_profiles_and_machine_must_be_complete_across_both_temperatures(self):
+        for measured in (True, False):
+            warm, mixed = report("warm", measured), report("mixed", measured)
+            base = warm["cases"][0]["paired"]["attempts"][0]["baseline"]["runs"][-1]
+            candidate = mixed["cases"][0]["paired"]["attempts"][0]["candidate"]["runs"][0]
+            original = candidate["directory"]
+            candidate["directory"] = "nested/../" + base["directory"]
+            with self.assertRaisesRegex(ValueError, "reused"):
+                compare(warm, mixed, measured, not measured)
+            candidate["directory"] = original
+            machines = [r["cost"]["installation"] for r in (warm, mixed)]
+            for key in ("cpu", "os", "kernel", "machine", "gpu", "logical_cpus", "random_seed",
+                        "power_mode", "memory_kib", "memory_allowance", "worker_limits"):
+                values = [m.pop(key) for m in machines]
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "machine"):
+                    compare(warm, mixed, measured, not measured)
+                for machine, value in zip(machines, values):
+                    machine[key] = value
+            for machine in machines:
+                machine["test_clock"] = False
+            with self.assertRaisesRegex(ValueError, "scale build"):
+                compare(warm, mixed, measured, not measured)
+            for machine in machines:
+                machine["test_clock"] = True
+            machines[1]["background"] = "another room"
+            with self.assertRaisesRegex(ValueError, "background"):
+                compare(warm, mixed, measured, not measured)
+
+    def test_callback_minimum_and_wall_progress_also_apply_with_counters_off(self):
+        for measured in (True, False):
+            warm, mixed = report("warm", measured), report("mixed", measured)
+            run = mixed["cases"][0]["paired"]["attempts"][0]["candidate"]["runs"][0]
+            entry = run["workloads"][0]
+            entry.update(on_time=1, late=0)
+            with self.assertRaisesRegex(ValueError, "callbacks"):
+                compare(warm, mixed, measured, not measured)
+            entry.update(on_time=198, late=2)
+            bg = entry["background"]
+            bg["end"].update(edges=768, timer_events=768, least_edges=3, most_edges=3,
+                             simulated_ns=1_500_000_000)
+            bg.update(edges=256, timer_events=256, sim_ns=500_000_000)
+            with self.assertRaisesRegex(ValueError, "foreground elapsed"):
+                compare(warm, mixed, measured, not measured)
+
+    def test_room_boundaries_must_be_possible_even_with_a_valid_delta(self):
+        bg = self.entry["background"]
+        for point in (bg["start"], bg["end"]):
+            point["simulated_ns"] += 3_600_000_000_000
+        self.reject("lamp transitions")
+        self.entry["background"] = room()
+        self.entry["background"]["end"]["backlog"] = 256
+        self.reject("lamp transitions")
+        self.entry["background"] = room()
+        for point in ("start", "end"):
+            self.entry["background"][point]["steps"] = -1
+        self.reject("invalid lamp")
+
+    def test_press_order_clocks_and_gpu_costs_on_timely_frames(self):
+        frames = self.entry["frames"]
+        p = frames["presses"][2]
+        for key, value in (("latch_ns", -1), ("seq", -1), ("covers_input", -1),
+                           ("serial", 1), ("serial", 6)):
+            old, p[key] = p[key], value
+            with self.subTest(key=key):
+                self.reject("unmatched|out of order")
+            p[key] = old
+        self.entry["render"]["gpu_ns"][2] = 5_000_000_000
+        self.reject("unmatched")
 
     def test_baseline_needs_the_same_inputs_and_alternation(self):
         self.row["position"] = 0

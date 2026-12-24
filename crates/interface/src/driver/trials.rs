@@ -114,12 +114,16 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         .collect();
     let mut latencies = Vec::new();
     let mut source = "phase";
-    let (mut cpu, mut elapsed, sim) = (total("cpu_ms"), total("elapsed_ms"), total("sim_ms"));
+    let mut meter_readings = None;
+    let (mut cpu, mut elapsed, mut sim) = (total("cpu_ms"), total("elapsed_ms"), total("sim_ms"));
     for interval in &intervals {
         let samples = match interval["workload"].as_str() {
             Some("ailuros.meter-response") => {
                 source = "accepted input to presented reading";
-                &interval["meter"]["samples"]
+                sim = interval["sim_ns"].as_u64().map(|ns| ns as f64 / 1e6);
+                let readings = &interval["meter"]["samples"];
+                meter_readings = Some(readings.as_array().map_or(0, Vec::len));
+                readings
             }
             Some("ailuros.workspace-interaction") => {
                 source = "Stage press to presented feedback";
@@ -142,11 +146,17 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
         measured.iter().map(|p| p[key].as_u64()).collect::<Option<Vec<_>>>()?
             .into_iter().max()
     };
-    let throughput = match (sim, elapsed) {
-        (Some(sim), Some(wall)) if sim > 0. && wall > 0. => {
+    // The meter runs at wall speed. Its workload is 100 presented changes,
+    // so faster runs finish in less simulated time too. Compare the same
+    // work on both executables even when only one records the circuit clock.
+    let throughput = match (meter_readings, sim, elapsed) {
+        (Some(n), _, Some(wall)) if n > 0 && wall > 0. => {
+            json!({ "value": n as f64 * 1e3 / wall, "unit": "readings per wall s" })
+        }
+        (None, Some(sim), Some(wall)) if sim > 0. && wall > 0. => {
             json!({ "value": sim / wall, "unit": "simulated s per wall s" })
         }
-        (_, Some(wall)) if wall > 0. => {
+        (None, _, Some(wall)) if wall > 0. => {
             json!({ "value": measured.len() as f64 / (wall / 1e3), "unit": "measured phases per wall s" })
         }
         _ => Value::Null,
@@ -534,6 +544,7 @@ mod tests {
             row["workload"] = json!("ailuros.meter-response");
             row["t1_ns"] = json!(42);
             row["ms"] = json!(2900.);
+            row["sim_ns"] = json!(2_875_000_000u64);
             row["meter"] = json!({"samples": [{"ms": 12.}, {"ms": 15.}]});
             row
         };
@@ -541,6 +552,13 @@ mod tests {
         assert_eq!(r["latency_ms"], json!([12., 15.]));
         assert_eq!(r["latency_p95_ms"], 15.);
         assert_eq!(r["elapsed_ms"], 2900.);
+        assert_eq!(r["sim_ms"], 2875.);
+        assert_eq!(r["throughput"]["unit"], "readings per wall s");
+        assert_eq!(r["throughput"]["value"], 2000. / 2900.);
+        run["steps"][1]["detail"]["sim_ns"] = Value::Null;
+        let baseline = figures(Version::Baseline, 0, 1, &run);
+        assert!(baseline["sim_ms"].is_null());
+        assert_eq!(baseline["throughput"], r["throughput"]);
         run["steps"][1]["detail"]["meter"] = Value::Null;
         assert!(figures(Version::Candidate, 0, 0, &run)["latency_p95_ms"].is_null());
     }

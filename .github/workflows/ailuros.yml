@@ -645,7 +645,7 @@ jobs:
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - if: matrix.adapter == 'occt'
-        run: bash .github/actions/linux-build/ubuntu.sh --update libocct-data-exchange-dev
+        run: bash .github/actions/linux-build/ubuntu.sh --mirror-fallback libocct-data-exchange-dev
       - if: matrix.adapter == 'tests'
         run: bash .github/actions/linux-build/ubuntu.sh --update hwdata
       - if: matrix.adapter == 'tests'
@@ -689,7 +689,9 @@ jobs:
           merge-multiple: true
       - name: Install the OCCT runtime and allow private worker namespaces
         run: |
-          bash .github/actions/linux-build/ubuntu.sh --update libocct-data-exchange-dev
+          # The adapter is already linked. Avoid pulling the visualization
+          # development stack a second time just to load its shared libraries.
+          bash .github/actions/linux-build/ubuntu.sh --mirror-fallback libocct-data-exchange-7.9
           if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi

@@ -232,6 +232,11 @@ pub struct Bench {
 }
 
 impl Bench {
+    /// The same circuit clock sampled by the presented meter readings.
+    pub(crate) fn simulation_ns(&self) -> u64 {
+        self.run.borrow().now()
+    }
+
     /// The samples behind the builder's Bench latency verdict. These exist
     /// even when the separate workload counters are disabled.
     pub(crate) fn displayed_latencies(&self) -> (Vec<u64>, Option<String>) {

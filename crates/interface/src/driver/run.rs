@@ -2614,10 +2614,16 @@ impl Run<'_> {
                 } else {
                     None
                 };
+                let simulation_ns = if id == "ailuros.meter-response" {
+                    Some(find::ask(self.poster()?, workload::meter::simulation_ns)?
+                        .ok_or("the measured foreground bench is unavailable or ambiguous")?)
+                } else {
+                    self.clock.as_ref().map(|clock| clock.now())
+                };
                 let mut begun = workload::begin(id)?;
                 begun.room_origin = room_origin;
                 begun.background = background;
-                begun.simulation_ns = self.clock.as_ref().map(|clock| clock.now());
+                begun.simulation_ns = simulation_ns;
                 self.workloads.insert(id.clone(), begun);
                 Ok(None)
             }
@@ -2634,13 +2640,18 @@ impl Run<'_> {
                     }
                     row["room"] = room;
                 }
-                if id == "ailuros.meter-response" {
-                    let (readings, refusal) = find::ask(self.poster()?, workload::meter::displayed)?
+                let simulation_end = if id == "ailuros.meter-response" {
+                    let (time, readings, refusal) = find::ask(self.poster()?, workload::meter::displayed)?
                         .ok_or("the measured foreground bench is unavailable or ambiguous")?;
                     workload::meter::compare_display(&mut row, &readings, refusal);
-                }
-                row["sim_ns"] = json!(begun.simulation_ns.zip(self.clock.as_ref())
-                    .and_then(|(start, clock)| clock.now().checked_sub(start)));
+                    Some(time)
+                } else {
+                    self.clock.as_ref().map(|clock| clock.now())
+                };
+                row["sim_start_ns"] = json!(begun.simulation_ns);
+                row["sim_end_ns"] = json!(simulation_end);
+                row["sim_ns"] = json!(begun.simulation_ns.zip(simulation_end)
+                    .and_then(|(start, end)| end.checked_sub(start)));
                 if self.mixed {
                     let after = find::ask(self.poster()?, workload::background)?;
                     row["background"] = workload::mixed(begun.background, after);

@@ -74,9 +74,10 @@ pub(super) fn finish() -> Value {
     summarize(&samples)
 }
 
-/// Read the ordinary bench display after the timed interval. Never turn on
-/// an owner counter or retain arbitrary field text for the off cross-check.
-pub(crate) fn displayed(w: &mut lince_content::world::World) -> Option<(Vec<u64>, Option<String>)> {
+/// Read only the foreground circuit. The optional Blink room has its own clock.
+fn foreground(
+    w: &mut lince_content::world::World,
+) -> Option<std::rc::Rc<crate::driver::experiment::view::Bench>> {
     let views = w.ext::<super::super::Sessions>()?.views.borrow().clone();
     let mut front = views.iter().filter(|v| {
         !v.gone.get() && v.is_attached() && !super::super::is_background(w, v.item)
@@ -85,7 +86,22 @@ pub(crate) fn displayed(w: &mut lince_content::world::World) -> Option<(Vec<u64>
     if front.next().is_some() {
         return None;
     }
-    Some(view.shared(w)?.work.experiment.displayed_latencies())
+    Some(view.shared(w)?.work.experiment.clone())
+}
+
+pub(crate) fn simulation_ns(w: &mut lince_content::world::World) -> Option<u64> {
+    Some(foreground(w)?.simulation_ns())
+}
+
+/// Read the clock before copying the display series. Both exist even with
+/// the workload counters off. No per-frame sampling is needed.
+pub(crate) fn displayed(
+    w: &mut lince_content::world::World,
+) -> Option<(u64, Vec<u64>, Option<String>)> {
+    let bench = foreground(w)?;
+    let now = bench.simulation_ns();
+    let (samples, refusal) = bench.displayed_latencies();
+    Some((now, samples, refusal))
 }
 
 /// Verify the audit against the values behind the on-screen verdict. In
@@ -144,7 +160,22 @@ pub(super) fn verify(row: &Value, instrumented: bool, version: Version) -> Resul
     if previous >= end {
         return Err("empty meter interval");
     }
-    let mut simulation = 0;
+    // The frozen comparison predates the interval readings. Never invent a
+    // duration for it or accept partially recorded endpoints on either side.
+    let (mut simulation, simulation_end) = if version == Version::Baseline
+        && row.get("sim_start_ns").is_none()
+        && row.get("sim_end_ns").is_none()
+        && row["sim_ns"].is_null()
+    {
+        (0, u64::MAX)
+    } else {
+        let from = row["sim_start_ns"].as_u64().ok_or("missing simulation start")?;
+        let to = row["sim_end_ns"].as_u64().ok_or("missing simulation end")?;
+        if to <= from || row["sim_ns"].as_u64() != Some(to - from) {
+            return Err("inconsistent meter simulation interval");
+        }
+        (from, to)
+    };
     let mut steps = 0;
     let mut origin = None;
     // The recipe waits for each presentation before entering the next setting.
@@ -191,7 +222,7 @@ pub(super) fn verify(row: &Value, instrumented: bool, version: Version) -> Resul
         }
         if time("index")? != i as u64 + 1 || previous > accepted || accepted > acknowledged
             || acknowledged > written || written > presented || presented >= end
-            || presented - accepted != ns || now < simulation || solved < steps
+            || presented - accepted != ns || now < simulation || now > simulation_end || solved < steps
             || !sample["backlog_ns"].is_u64()
             || sample["expected_v"].as_f64().is_none_or(|v| (v - expected_volts(i)).abs() > 1e-12)
             || sample["volts"].as_f64().is_none_or(|v| (v - expected_volts(i)).abs() > 0.001)
@@ -274,7 +305,10 @@ mod tests {
     #[test]
     fn both_builds_report_the_actual_display_series_and_refuse_mismatches() {
         let mut data = vec![15_000_000; 100];
-        let mut row = json!({"instrumentation": "off", "t0_ns": 1, "t1_ns": 2_000_000_000});
+        let mut row = json!({
+            "instrumentation": "off", "t0_ns": 1, "t1_ns": 2_000_000_000,
+            "sim_start_ns": 20, "sim_end_ns": 1_900_000_020, "sim_ns": 1_900_000_000
+        });
         compare_display(&mut row, &data, None);
         assert!(row["events"].is_null() && row["presses"].is_null());
         assert_eq!(row["meter"]["p95_ms"], 15.);
@@ -332,11 +366,30 @@ mod tests {
         assert_eq!(ok["passed"], true);
         assert_eq!(ok["samples"][94]["displayed_age_ns"], 95_000_800);
         let mut row = json!({
-            "instrumentation": "on", "meter": ok, "t0_ns": 200_000_000, "t1_ns": 20_100_000_001u64
+            "instrumentation": "on", "meter": ok, "t0_ns": 200_000_000, "t1_ns": 20_100_000_001u64,
+            "sim_start_ns": 100_000_000, "sim_end_ns": 20_000_000_000u64, "sim_ns": 19_900_000_000u64
         });
         let display: Vec<u64> = (1..=100).map(|n| n * 1_000_000).collect();
         compare_display(&mut row, &display, None);
         assert_eq!(verify_candidate(&row, true), Ok(()));
+        for (start, end, duration) in [
+            (200_000_001u64, 20_000_000_000u64, 19_799_999_999u64),
+            (100_000_000, 19_999_999_999, 19_899_999_999),
+            (100_000_000, 20_000_000_000, 1),
+            (200, 100, 0),
+        ] {
+            let mut changed = row.clone();
+            changed["sim_start_ns"] = json!(start);
+            changed["sim_end_ns"] = json!(end);
+            changed["sim_ns"] = json!(duration);
+            assert!(verify_candidate(&changed, true).is_err());
+        }
+        let mut missing = row.clone();
+        for key in ["sim_start_ns", "sim_end_ns", "sim_ns"] {
+            missing.as_object_mut().unwrap().remove(key);
+            assert!(verify_candidate(&missing, true).is_err());
+        }
+        assert_eq!(verify(&missing, true, Version::Baseline), Ok(()));
         let mut missing = row.clone();
         for sample in missing["meter"]["samples"].as_array_mut().unwrap() {
             sample.as_object_mut().unwrap().remove("control_solves");

@@ -788,3 +788,57 @@ fn a_project_granted_to_the_editor_is_offered_elsewhere_first_and_text_is_read_a
     d.pump();
     assert!(fetched(&d, project), "read as text where it was granted");
 }
+
+#[test]
+fn command_code_and_raw_text_share_sparse_unicode_edits_and_one_undo_history() {
+    use lince_components::editor::{self, DocStore};
+    use lince_content::bus::{Patch, Value};
+    let mut d = double();
+    let source = "let x = \"🐾\";\nprint(x);";
+    d.w().store_patch(&Patch {
+        record: 7,
+        field: 2,
+        rev: 1,
+        value: Value::Text(source.into()),
+    });
+    let docs = DocStore::default();
+    let a = docs.body(d.w(), 7, 2, Syntax::Lingua);
+    let b = docs.body(d.w(), 7, 2, Syntax::Lingua);
+    assert!(Rc::ptr_eq(&a, &b));
+    open(&mut d, &a, 1, 0.0);
+    open(&mut d, &b, 2, 800.0);
+    let p = at(&mut d, 0.0, 1, 6.0);
+    assert!(d.click_at(p));
+    d.type_keys("z");
+    d.pump();
+    let edited = source.replace("print(x)", "print(zx)");
+    assert_eq!(a.borrow().text(), edited);
+    assert_eq!(&*d.w().store.peek(7, 2).display(), edited);
+    editor::undo(d.w(), &b, 2, false);
+    d.pump();
+    assert_eq!(a.borrow().text(), source);
+    assert!(d.w().edit_text(7, 2, 0, 0, "// Olá\n"));
+    d.pump();
+    assert_eq!(b.borrow().text(), format!("// Olá\n{source}"));
+    editor::undo(d.w(), &a, 1, false);
+    d.pump();
+    assert_eq!(b.borrow().text(), source);
+    editor::undo(d.w(), &a, 1, true);
+    d.pump();
+    assert_eq!(a.borrow().text(), format!("// Olá\n{source}"));
+    assert!(docs.doc("7").is_none());
+}
+
+#[test]
+fn lingua_references_have_colour_and_do_not_start_shell_comments() {
+    let text = "print(@task, #tópos, true);";
+    let mut tokens = vec![];
+    assert_eq!(Syntax::for_name("example.lingua"), Syntax::Lingua);
+    lince_components::editor::lex_line(Syntax::Lingua, text, Default::default(), &mut tokens);
+    let words: Vec<_> = tokens
+        .iter()
+        .filter(|(_, token)| *token == Token::Keyword)
+        .map(|(span, _)| &text[span.clone()])
+        .collect();
+    assert_eq!(words, ["print", "@task", "#tópos", "true"]);
+}

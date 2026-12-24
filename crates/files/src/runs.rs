@@ -85,8 +85,30 @@ pub struct Ticket {
     pub stored: Arc<str>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommandLanguage {
+    Bash,
+    Lingua,
+}
+
+impl CommandLanguage {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bash => "Bash",
+            Self::Lingua => "Lingua",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommandSettings {
+    pub language: CommandLanguage,
+    pub managed: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilesRun {
+    CommandLanguage { select: Option<CommandLanguage> },
     List { dir: Arc<str>, ignored: bool },
     Search {
         roots: Vec<Arc<str>>,
@@ -248,6 +270,7 @@ impl FilesRun {
             FilesRun::Search { roots, query, ignored } => json!({ "files": "search", "roots": list(roots), "query": &**query, "ignored": ignored }),
             FilesRun::Op(op) => op.json(),
             FilesRun::Watch { dirs } => json!({ "files": "watch", "dirs": list(dirs) }),
+            FilesRun::CommandLanguage { select } => json!({ "files": "command-language", "select": select.map(CommandLanguage::name) }),
             FilesRun::CommandStart { script, cwd } => json!({ "files": "command-start", "script": &**script, "cwd": &**cwd }),
             FilesRun::CommandStop { run } => json!({ "files": "command-stop", "run": &**run }),
             FilesRun::CommandInput { run, text } => json!({ "files": "command-input", "run": &**run, "text": &**text }),
@@ -277,6 +300,14 @@ impl FilesRun {
                 "op" => FilesRun::Op(FileOp::parse(&v)?),
                 "watch" => FilesRun::Watch {
                     dirs: texts(&v, "dirs")?,
+                },
+                "command-language" => FilesRun::CommandLanguage {
+                    select: match &v["select"] {
+                        J::Null => None,
+                        J::String(name) if name == "Bash" => Some(CommandLanguage::Bash),
+                        J::String(name) if name == "Lingua" => Some(CommandLanguage::Lingua),
+                        _ => return Err("Unknown Command language".to_string()),
+                    },
                 },
                 "command-start" => FilesRun::CommandStart {
                     script: text(&v, "script")?,
@@ -314,7 +345,8 @@ impl FilesRun {
     pub fn of_command(&self) -> bool {
         matches!(
             self,
-            FilesRun::CommandStart { .. }
+            FilesRun::CommandLanguage { .. }
+                | FilesRun::CommandStart { .. }
                 | FilesRun::CommandStop { .. }
                 | FilesRun::CommandInput { .. }
                 | FilesRun::CommandHistory
@@ -532,6 +564,8 @@ mod tests {
                     "file:0123456789abcdef0123456789abcdef/src".into(),
                 ],
             },
+            FilesRun::CommandLanguage { select: None },
+            FilesRun::CommandLanguage { select: Some(CommandLanguage::Lingua) },
             FilesRun::CommandStart {
                 script: "echo \"hi\"\nls".into(),
                 cwd: "~".into(),

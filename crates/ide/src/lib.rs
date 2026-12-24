@@ -1,6 +1,8 @@
+pub mod command;
 mod credits;
 pub mod firmware;
 mod lang;
+mod lingua;
 mod project;
 pub mod runs;
 mod state;
@@ -83,6 +85,7 @@ impl LangTools {
 pub fn language_of(name: &str) -> Option<&'static str> {
     Some(match name.rsplit_once('.')?.1 {
         "rs" => "rust",
+        "lingua" => "lingua",
         "nix" => "nix",
         "sh" | "bash" => "shellscript",
         "py" => "python",

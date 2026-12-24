@@ -27,7 +27,7 @@ If a check fails, retain the evidence and finish independent checks. Reproduce f
 
 ## 2. Measure the same revision on Park
 
-Verify that the [Actions display build](../../../.github/workflows/geist-display.yml) matches the revision in `audit.json`. Check its SHA-256 using the [artifact procedure](../../../.github/park-fixtures/geist/README.md#prepare-the-artifact) before reserving the laptop. These are the three [display checks in chapter 24](design/24-Verification.lingua). Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
+Verify that the [Actions display build](../../../.github/workflows/geist-display.yml) matches the revision in `audit.json`. Check its SHA-256 using the [artifact procedure](../../../.github/park-fixtures/geist/README.md#prepare-the-artifact) before reserving the laptop. Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
 
 Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
 

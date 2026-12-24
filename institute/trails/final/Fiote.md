@@ -1,6 +1,6 @@
 # Fiote
 
-[Final](README.md) · [Field guide](design/30-Direction.md) · [Workflow](../../../.github/workflows/fiote.yml) · [Replay cases](design/evidence/fiote/)
+[Final](README.md) · [Workspace trial](Design.md#acceptance) · [Workflow](../../../.github/workflows/fiote.yml) · [Replay cases](../../../crates/interface/verification/fiote/)
 
 ## Installed build
 
@@ -17,7 +17,7 @@
 ## Live checks
 
 - [ ] Switch provider accounts. Check defaults, thread overrides, retired models and a single retry with **Ask again**.
-- [ ] Test Ollama [placement](design/evidence/fiote/live-placement.case.in), [list](design/evidence/fiote/live-list.case.in) and [restart](design/evidence/fiote/live-list-reopen.case) with a tool-capable model. Verify that printed JSON triggers a warning and no action.
+- [ ] Test Ollama [placement](../../../crates/interface/verification/fiote/live-placement.case.in), [list](../../../crates/interface/verification/fiote/live-list.case.in) and [restart](../../../crates/interface/verification/fiote/live-list-reopen.case) with a tool-capable model. Verify that printed JSON triggers a warning and no action.
 - [ ] Use a signed-in ACP agent without a custom adapter. Edit files and Records, resume the session and run both project tests.
 - [ ] Complete the [signed-in Organ co-editing trial](Design.md#acceptance).
 
@@ -26,8 +26,3 @@
 - [ ] On real devices, check voice recognition, playback, two-party calls, camera and screen sharing, consent, privacy and Fiote handoffs.
 
 <a id="personal-workflow"></a>
-
-## Deferred decisions
-
-- [ ] Decide whether to install personal CI tracking in Protein with evidence, pause and retry.
-- [ ] Decide whether reasoning effort and task scope need separate controls for testing, publishing and spending.

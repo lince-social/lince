@@ -1344,7 +1344,7 @@ def run_suite(handoff):
         if program not in build["programs"]:
             continue
         if program == "lingua":
-            design = Path("institute/trails/final/design")
+            design = Path("crates/laboratory/tests/fixtures/lingua")
             for operation in ("check", "fmt"):
                 for record in ("Design.lingua", "24-Verification.lingua"):
                     stage(f"lingua-{operation}-{record}", [bundle / "lingua", operation, design / record])

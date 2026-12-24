@@ -953,3 +953,37 @@ fn a_placed_card_taller_than_its_box_scrolls_within_it() {
         "the wheel scrolls the card: {before} → {after}"
     );
 }
+
+#[test]
+fn code_tools_are_opt_in_for_commands_and_preserve_description_modes() {
+    for kind in ["plain", "command"] {
+        let (mut d, r) = setup();
+        let calls = Rc::new(std::cell::Cell::new(0));
+        let observed = calls.clone();
+        d.w()
+            .set_ext(Rc::new(lince_component_hosts::CommandSource(Rc::new(
+                move |w, parent, uid, _, raw| {
+                    assert_eq!(uid, R);
+                    observed.set(observed.get() + 1);
+                    raw(w, parent);
+                },
+            ))));
+        open(&mut d, &r, 1, ViewDef::new(R, SUB));
+        let mut source = milk();
+        source.values.push((field("kind"), text(kind)));
+        snapshot(&mut d, SUB, 1, vec![source]);
+        d.pump();
+        assert_eq!(calls.get(), 0);
+        for mode in ["Raw", "Side by side", "Pretty"] {
+            d.click(Role::Tab, mode).unwrap();
+            d.pump();
+            let input = field_text(&d, Role::TextInput, "Description");
+            assert_eq!(
+                input.as_deref(),
+                (mode != "Pretty").then_some("# Shopping\n\nTwo litres.")
+            );
+            assert_eq!(d.find(Role::Label, "Shopping").is_some(), mode != "Raw");
+        }
+        assert_eq!(calls.get() > 0, kind == "command");
+    }
+}

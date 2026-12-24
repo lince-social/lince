@@ -9,8 +9,9 @@ use engine::file_grants::{FileGrants, GrantToken, Scope as GrantScope};
 use lince_editor::files::Scope;
 use lince_editor::lsp::{self, Client};
 use lince_ide::runs::{
-    Completion, Completions, Diagnostic, Draft, Drafts, Edits, Entry, IdeRun, Listing,
-    MAX_DRAFT_BYTES, Mailbox, Match, Matches, ServerEvent, TextEdit, ToolOutput, place,
+    Completion, Completions, Diagnostic, Draft, Drafts, Edits, Entry, IdeRun, LinguaMatch,
+    LinguaReport, Listing, MAX_DRAFT_BYTES, Mailbox, Match, Matches, ServerEvent, TextEdit,
+    ToolOutput, lingua_token, place,
 };
 
 use super::runs::{Outcome, Run, RunCtx, Work};
@@ -523,8 +524,193 @@ async fn asked(
     answer
 }
 
-fn work(run: IdeRun, grants: FileGrants, ctx: RunCtx) -> Work {
+fn inspect_lingua(text: &str, format: bool, file: bool) -> LinguaReport {
+    let check = || -> Result<Option<Arc<str>>, (u32, Arc<str>)> {
+        let parse = |source: &str, first: u32| {
+            lingua::parse(source).map_err(|error| {
+                let line = error
+                    .message
+                    .split_once(" at line ")
+                    .and_then(|(_, position)| position.split(',').next()?.parse::<u32>().ok())
+                    .unwrap_or(1);
+                let row = first + line.saturating_sub(1);
+                let message = error.message.replacen(
+                    &format!(" at line {line},"),
+                    &format!(" at line {},", row + 1),
+                    1,
+                );
+                (row, Arc::from(message))
+            })
+        };
+        let outer = parse(text, 0)?;
+        let script = if file {
+            lingua::command_in_file(&outer).map_err(|error| (0, Arc::from(error.message)))?
+        } else {
+            None
+        };
+        let inner;
+        let (source, first, doc) = if let Some(script) = script {
+            let first = text
+                .find(script)
+                .map_or(0, |at| text[..at].matches('\n').count() as u32);
+            inner = parse(script, first)?;
+            (script, first, &inner)
+        } else {
+            (text, 0, &outer)
+        };
+        nucleus::script::validate(doc).map_err(|error| {
+            let before = source.get(..error.offset).unwrap_or("");
+            let line = first + before.matches('\n').count() as u32;
+            (line, Arc::from(error.message))
+        })?;
+        if !format {
+            return Ok(None);
+        }
+        let formatted = lingua::format(doc);
+        let result = if script.is_some() {
+            let Some(at) = text.find(source).filter(|_| !source.is_empty()) else {
+                return Ok(None);
+            };
+            let mut output = text.to_owned();
+            output.replace_range(at..at + source.len(), &formatted);
+            let checked = parse(&output, 0)?;
+            if lingua::command_in_file(&checked).ok().flatten() != Some(&formatted) {
+                return Err((
+                    0,
+                    Arc::from("The formatted script would change its surrounding Record"),
+                ));
+            }
+            output
+        } else {
+            formatted
+        };
+        Ok((result != text).then(|| Arc::from(result)))
+    };
+    match check() {
+        Ok(formatted) => LinguaReport {
+            issue: None,
+            formatted,
+        },
+        Err(issue) => LinguaReport {
+            issue: Some(issue),
+            formatted: None,
+        },
+    }
+}
+
+async fn lingua_record(engine: &engine::Engine, name: &str) -> Result<Arc<str>, String> {
+    use super::{computed::Query, records::Computed};
+    let rows = Computed::Reference { text: name.into() }
+        .rows(engine)
+        .await?;
+    rows.first()
+        .and_then(|row| row["uid"].as_str())
+        .map(Arc::from)
+        .ok_or_else(|| format!("Record @{name} is unavailable"))
+}
+
+async fn lingua_matches(engine: &engine::Engine, token: &str) -> Result<Vec<LinguaMatch>, String> {
+    use super::{computed::Query, records::Computed};
+    use lince_records::queries::Pick;
+    use serde_json::json;
+
+    let concept = token.starts_with('#');
+    let text = token[1..].to_ascii_lowercase();
+    let rows = if concept {
+        Computed::Pick {
+            what: Pick::Concepts,
+            text: text.clone(),
+        }
+        .rows(engine)
+        .await?
+    } else {
+        let uid_prefix = text.starts_with("r_").then_some(text.as_str());
+        let ids = store::sqlx::query_scalar::<_, String>(
+            "SELECT uid FROM record WHERE deleted_at IS NULL
+              AND (instr(lower(slug), ?1) = 1 OR instr(lower(uid), ?2) = 1 OR instr(lower(head), ?1) > 0)
+              ORDER BY CASE WHEN lower(slug) = ?1 OR lower(uid) = ?1 THEN 0
+                            WHEN instr(lower(slug), ?1) = 1 OR instr(lower(uid), ?2) = 1 THEN 1
+                            ELSE 2 END, head, uid LIMIT 24")
+            .bind(&text).bind(uid_prefix).fetch_all(&engine.store.pool).await.map_err(|e| e.to_string())?;
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<_> = ids.iter().map(|id| json!({"uid_eq":id})).collect();
+        super::records::records(engine, &json!([{"any": ids}]), &["slug"]).await?
+    };
+    let mut out = Vec::new();
+    for row in rows {
+        let (name, label) = if concept {
+            let Some(name) = row["name"].as_str() else {
+                continue;
+            };
+            let reference = format!("#{name}");
+            if lingua_token(&reference, false) {
+                (reference, String::new())
+            } else if let Some(uid) = row["uid"].as_str() {
+                (format!("#{uid}"), name.to_owned())
+            } else {
+                continue;
+            }
+        } else {
+            let Some(uid) = row["uid"].as_str() else {
+                continue;
+            };
+            let slug = row["slug"]
+                .as_str()
+                .filter(|s| lingua_token(&format!("@{s}"), false));
+            let key = if text.starts_with("r_") && uid.to_ascii_lowercase().starts_with(&text) {
+                uid
+            } else {
+                slug.unwrap_or(uid)
+            };
+            (
+                format!("@{key}"),
+                row["head"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(64)
+                    .collect(),
+            )
+        };
+        if !lingua_token(&name, false) {
+            continue;
+        }
+        let label = if label.is_empty() || label == name[1..] {
+            name.clone()
+        } else {
+            format!("{name} · {label}")
+        };
+        out.push(LinguaMatch {
+            label: label.into(),
+            token: name.into(),
+        });
+    }
+    out.sort_by_key(|m| {
+        let key = m.token[1..].to_ascii_lowercase();
+        (key != text, !key.starts_with(&text))
+    });
+    out.truncate(10);
+    Ok(out)
+}
+
+fn work(run: IdeRun, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
+    let grants = engine.file_grants.clone();
     match run {
+        IdeRun::LinguaLookup { token, open } => Box::pin(async move {
+            let result = if open {
+                Reply::new(lingua_record(&engine, &token[1..]).await?)
+            } else {
+                Reply::new(lingua_matches(&engine, &token).await?)
+            };
+            Ok(Some(result))
+        }),
+        IdeRun::Lingua { text, format, file } => Box::pin(async move {
+            blocking(move |_| Ok(inspect_lingua(&text, format, file)))
+                .await
+                .map(|report| Some(Reply::new(report)))
+        }),
         IdeRun::List { dir, ignored } => Box::pin(async move {
             blocking(move |_| list(&grants, &dir, ignored))
                 .await
@@ -620,7 +806,7 @@ struct Ide(IdeRun);
 
 impl Run for Ide {
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
-        work(self.0, engine.file_grants.clone(), ctx)
+        work(self.0, engine, ctx)
     }
 }
 
@@ -636,6 +822,172 @@ pub fn run(
 mod tests {
     use super::*;
     use engine::file_grants::{Mode, Origin};
+
+    #[test]
+    fn command_runs_the_current_code_view_and_restores_the_plain_field() {
+        use lince_components::editor::{self, DocStore, Syntax};
+        use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Receipt, Request, Value};
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::rows::Role;
+        use lince_content::vocab::Lod;
+        use lince_files::{
+            command,
+            runs::{CommandLanguage, CommandSettings, FilesRun},
+        };
+        use std::rc::Rc;
+
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(c, block, [1280.0, 960.0]);
+        d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("slug", 3)]);
+        d.w().store_patch(&Patch {
+            record: 7,
+            field: 2,
+            rev: 1,
+            value: Value::Text("print(1);".into()),
+        });
+        let docs = Rc::new(DocStore::default());
+        let installed = docs.clone();
+        d.w()
+            .set_ext(Rc::new(lince_component_hosts::CommandSource(Rc::new(
+                move |w, parent, uid, height, raw| {
+                    lince_ide::command::tools(w, parent, uid, &installed, height, raw)
+                },
+            ))));
+        d.w().add_item(
+            1,
+            "Command",
+            command::command(Rc::default(), command::CommandDef::new(Some(7), 12)),
+        );
+        d.place(1, [0.0, 0.0], command::SIZE, Lod::Live);
+        d.pump();
+        d.attach();
+        let id =
+            d.c.w
+                .store
+                .out
+                .iter()
+                .find_map(|request| match request {
+                    Request::Run { id, spec, .. } if spec.contains("command-language") => Some(*id),
+                    _ => None,
+                })
+                .unwrap();
+        d.click(Role::Button, "Run").unwrap();
+        assert!(
+            !d.c.w
+                .store
+                .out
+                .iter()
+                .any(|r| matches!(r, Request::Run { spec, .. } if spec.contains("command-start")))
+        );
+        d.c.bus.push_back(Envelope {
+            stamp: 1,
+            body: Body::Receipt(Receipt::Done {
+                id,
+                result: Ok(Some(Reply::new(CommandSettings {
+                    language: CommandLanguage::Lingua,
+                    managed: true,
+                }))),
+            }),
+        });
+        d.pump();
+        d.click(Role::Button, "Code editor").unwrap();
+        d.pump();
+        let doc = docs.body(d.w(), 7, 2, Syntax::Lingua);
+        assert!(doc.borrow().view_node(1).is_some());
+        editor::replace(d.w(), &doc, 1, 6..7, "42");
+        d.pump();
+        d.click(Role::Button, "Run").unwrap();
+        let script = d.c.w.store.out.iter().find_map(|request| match request {
+            Request::Run {
+                record: Some(7),
+                spec,
+                ..
+            } => match FilesRun::parse(spec)? {
+                Ok(FilesRun::CommandStart { script, .. }) => Some(script),
+                _ => None,
+            },
+            _ => None,
+        });
+        assert_eq!(script.as_deref(), Some("print(42);"));
+        d.click(Role::Button, "Plain editor").unwrap();
+        d.pump();
+        let field = d.find(Role::TextInput, "Command script").unwrap();
+        assert_eq!(d.w().field_text(field), Some("print(42);"));
+    }
+
+    #[tokio::test]
+    async fn lingua_completion_and_links_use_the_open_database() {
+        use engine::{Engine, actions::Action};
+        let engine = Engine::open_memory().await.unwrap();
+        let mut uids = Vec::new();
+        for (head, slug) in [
+            ("Apple inventory", Some("fresh-fruit")),
+            ("Apple count", None),
+        ] {
+            let record = engine
+                .act(
+                    Action::CreateRecord {
+                        slug: slug.map(String::from),
+                        kind: nucleus::RecordKind::Plain,
+                        head: head.into(),
+                        body: "private body".into(),
+                        quantity: 0.0,
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+            uids.push(record.created.unwrap());
+        }
+        store::concepts::create(&engine.store.pool, "orchard", &[])
+            .await
+            .unwrap();
+        let french = store::concepts::create(&engine.store.pool, "fruit mûr", &[])
+            .await
+            .unwrap();
+        let names = lingua_matches(&engine, "#fruit").await.unwrap();
+        assert!(
+            names
+                .iter()
+                .any(|m| m.label.contains("fruit mûr") && *m.token == format!("#{french}"))
+        );
+        let found = lingua_matches(&engine, "@fre").await.unwrap();
+        assert_eq!(&*found[0].token, "@fresh-fruit");
+        assert!(found[0].label.contains("Apple inventory"));
+        let title = lingua_matches(&engine, "@APPLE").await.unwrap();
+        assert!(title.iter().any(|m| *m.token == format!("@{}", uids[1])));
+        assert!(title.iter().all(|m| !m.label.contains("private body")));
+        let concept = lingua_matches(&engine, "#orc").await.unwrap();
+        assert!(concept.iter().any(|m| &*m.token == "#orchard"));
+        assert_eq!(
+            &*lingua_record(&engine, "fresh-fruit").await.unwrap(),
+            uids[0]
+        );
+        assert_eq!(&*lingua_record(&engine, &uids[1]).await.unwrap(), uids[1]);
+        assert!(lingua_record(&engine, "not-here").await.is_err());
+    }
+
+    #[test]
+    fn lingua_checks_wrap_only_the_program_and_never_read_its_database() {
+        let script = "print( quantity(@missing) );\n";
+        let file =
+            "Script (@script: 0, is #command) {\n~~~lingua\nprint( quantity(@missing) );\n~~~\n}\n";
+        let body = inspect_lingua(script, true, false);
+        assert!(body.issue.is_none(), "{body:?}");
+        let formatted = body.formatted.unwrap();
+        let wrapped = inspect_lingua(file, true, true);
+        assert_eq!(
+            wrapped.formatted.unwrap().as_ref(),
+            file.replace(script, &formatted)
+        );
+        let broken = inspect_lingua(&file.replace(script, "print(;\n"), true, true);
+        assert!(broken.formatted.is_none());
+        assert!(broken.issue.unwrap().0 >= 2);
+        let lesson = file
+            .replace(", is #command", "")
+            .replace(script, "print(;\n");
+        assert!(inspect_lingua(&lesson, false, true).issue.is_none());
+    }
 
     #[test]
     fn a_project_lists_and_is_searched_inside_its_grant() {

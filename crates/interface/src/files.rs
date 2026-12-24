@@ -91,6 +91,15 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         areas: RefCell::default(),
     });
     w.set_ext(installed.clone());
+    w.set_ext(Rc::new(lince_component_hosts::CommandSource(Rc::new(
+        |w, parent, record, height, raw| {
+            if let Some(p) = w.ext::<crate::store::Placing>() {
+                lince_ide::command::tools(w, parent, record, &p.components.docs, height, raw);
+            } else {
+                raw(w, parent);
+            }
+        },
+    ))));
     w.set_ext(Rc::new(lince_components::editor::GrantedFile(Rc::new(
         project_first,
     ))));

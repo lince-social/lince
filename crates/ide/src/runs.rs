@@ -59,7 +59,19 @@ pub const MAX_ARG_BYTES: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IdeRun {
-    List { dir: Arc<str>, ignored: bool },
+    LinguaLookup {
+        token: Arc<str>,
+        open: bool,
+    },
+    Lingua {
+        text: Arc<str>,
+        format: bool,
+        file: bool,
+    },
+    List {
+        dir: Arc<str>,
+        ignored: bool,
+    },
     Search {
         roots: Vec<Arc<str>>,
         query: Arc<str>,
@@ -67,7 +79,9 @@ pub enum IdeRun {
         word: bool,
         ignored: bool,
     },
-    Watch { files: Vec<Arc<str>> },
+    Watch {
+        files: Vec<Arc<str>>,
+    },
     Tool {
         file: Arc<str>,
         command: Vec<Arc<str>>,
@@ -99,7 +113,9 @@ pub enum IdeRun {
         name: Arc<str>,
         text: Arc<str>,
     },
-    DraftDrop { file: Arc<str> },
+    DraftDrop {
+        file: Arc<str>,
+    },
     Drafts,
 }
 
@@ -162,9 +178,31 @@ fn tool_text(v: &J) -> Result<Arc<str>, String> {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinguaMatch {
+    pub label: Arc<str>,
+    pub token: Arc<str>,
+}
+
+pub fn lingua_token(token: &str, prefix: bool) -> bool {
+    let Some(name) = token.strip_prefix(['@', '#']) else {
+        return false;
+    };
+    if name.is_empty() {
+        return prefix;
+    }
+    let valid = |c: char| c == '_' || (c.is_alphanumeric() && (prefix || c.is_ascii()));
+    let mut chars = name.chars();
+    name.len() <= 256
+        && chars.next().is_some_and(valid)
+        && chars.all(|c| valid(c) || matches!(c, '.' | '-' | '/'))
+}
+
 impl IdeRun {
     pub fn spec(&self) -> String {
         match self {
+            IdeRun::LinguaLookup { token, open } => json!({ "ide": "lingua-lookup", "token": &**token, "open": open }),
+            IdeRun::Lingua { text, format, file } => json!({ "ide": "lingua", "text": &**text, "format": format, "file": file }),
             IdeRun::List { dir, ignored } => json!({ "ide": "list", "dir": &**dir, "ignored": ignored }),
             IdeRun::Search { roots, query, case, word, ignored } => json!({ "ide": "search", "roots": strings(roots), "query": &**query, "case": case, "word": word, "ignored": ignored }),
             IdeRun::Watch { files } => json!({ "ide": "watch", "files": strings(files) }),
@@ -185,6 +223,19 @@ impl IdeRun {
         let kind = v.get("ide")?.as_str()?.to_string();
         Some((|| {
             Ok(match kind.as_str() {
+                "lingua-lookup" => {
+                    let token = text_of(&v, "token")?;
+                    let open = flag(&v, "open");
+                    if !lingua_token(&token, !open) || (open && !token.starts_with('@')) {
+                        return Err("Invalid Lingua reference".into());
+                    }
+                    IdeRun::LinguaLookup { token, open }
+                }
+                "lingua" => IdeRun::Lingua {
+                    text: tool_text(&v)?,
+                    format: flag(&v, "format"),
+                    file: flag(&v, "file"),
+                },
                 "list" => IdeRun::List {
                     dir: place_of(&v, "dir")?,
                     ignored: flag(&v, "ignored"),
@@ -302,6 +353,12 @@ pub struct ToolOutput {
     pub stderr: Arc<str>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LinguaReport {
+    pub issue: Option<(u32, Arc<str>)>,
+    pub formatted: Option<Arc<str>>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextEdit {
     pub range: Range<usize>,
@@ -330,7 +387,9 @@ pub struct Edits(pub Vec<TextEdit>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerEvent {
-    Ready { formatting: bool },
+    Ready {
+        formatting: bool,
+    },
     Diagnostics {
         file: Arc<str>,
         items: Vec<Diagnostic>,
@@ -373,6 +432,19 @@ mod tests {
     fn every_run_reads_back_from_its_spec() {
         let file: Arc<str> = place::join(ROOT, "src/main.rs");
         let runs = [
+            IdeRun::LinguaLookup {
+                token: "@fruit/apple.v2".into(),
+                open: true,
+            },
+            IdeRun::LinguaLookup {
+                token: "#tó".into(),
+                open: false,
+            },
+            IdeRun::Lingua {
+                text: "print(42);".into(),
+                format: false,
+                file: true,
+            },
             IdeRun::List {
                 dir: ROOT.into(),
                 ignored: true,

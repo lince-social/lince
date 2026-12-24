@@ -1,0 +1,19 @@
+24 · Where to start and how to tell if it works (@design-priorities-end: 0, is #chapter) { r_09JM6EJJ8NN189X7RJ68XSM98P
+Start with three small tasks. Add a known contact. Find one Record and put its results on the canvas. Compare two values, discard the edit and run again. Each crosses a different boundary between a control and its consequences. They make better tests of a common design than polishing a hundred unrelated screens in isolation.
+
+The order below reflects the cost of misunderstanding a state, the number of places that share a cause and how easy it is to recover. It is an expert review. There are no invented usage frequencies or claims that people have completed a usability study.
+} r_09JM6EJJ8NN189X7RJ68XSM98P
+
+A repeatable design check (@design-acceptance: 0) { r_67ZFPE0BZTHETH4BBSCA4FKP8Z
+Use the default placement, a 360 × 640 usable-screen test with a 40 px reserved top edge, an 800 × 740 editing window and a 1,600 × 900 working desktop. Distinguish the output size from the component's size. A smaller viewport can crop a fixed world object without triggering any internal reflow. Also resize the component itself. Test just above and below the first wrap and then change the theme without resizing.
+
+For the full acceptance pass run in Dark, Light, Moss and Comfy Pink, in English and Portuguese, with larger type and at least one per-item override. Include empty, one result, many, loading, lost connection, rejected edit, unsaved change and successful undo where applicable. Check keyboard and pointer separately. Tab must not visit hidden controls. Escape returns to the trigger. The reader must be able to name the current page, focused object and effect of Enter before pressing it.
+
+Capture the same sample and camera before and after a change. Compare row baselines, nearest caption, active item, last visible action and visible area of the actual subject. Treat a change in arrangement as evidence to review. Pixel equality alone would preserve the problems in these pictures.
+} r_67ZFPE0BZTHETH4BBSCA4FKP8Z
+
+Questions for a usability session (@design-people: 0) { r_65TEDSBV3WM961X9NFZ9GNBXZD
+Ask a new user to add a person from a code supplied on paper, then to make a task and show it in another view. Ask a returning user to filter for a known Record, display the result on the canvas and remove that display without deleting the Record. Give a builder two similar instruments and ask them to change only the duration, then restore the original. Give each person an ordinary starting workspace with no verbal tour.
+
+Record their first choice, wrong destinations, requests for help, repeated clicks, recovery and time until they can say what changed. Ask what they expected immediately before a consequential action. Repeat later using only the keyboard. Compare the same tasks on the current and revised builds, alternating the order. Treat any unrecognized change to the wrong object as more important than a modest speed gain.
+} r_65TEDSBV3WM961X9NFZ9GNBXZD

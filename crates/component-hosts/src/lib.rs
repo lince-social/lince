@@ -8,6 +8,9 @@ pub struct SaveCastle(pub fn(&mut World, NodeIdx));
 
 pub type ForRecord = dyn Fn(&mut World, NodeIdx, RecordId);
 
+pub type CommandEditor = dyn Fn(&mut World, NodeIdx, RecordId, f32, Rc<ForPage>);
+pub struct CommandSource(pub Rc<CommandEditor>);
+
 pub type ForRecordWith = dyn Fn(&mut World, NodeIdx, RecordId, bool);
 
 pub type ForDraft = dyn Fn(&mut World, NodeIdx) -> Rc<dyn AssertionDraftHandle>;

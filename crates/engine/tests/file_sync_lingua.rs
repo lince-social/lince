@@ -46,6 +46,187 @@ fn copy_user_file() -> PathBuf {
     user_file().parent().unwrap().to_path_buf()
 }
 
+#[tokio::test]
+async fn lingua_examples_sync_as_commands_without_importing_their_contents() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua");
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut expected = Vec::new();
+    for file in lingua::lingua_paths(&examples).unwrap() {
+        let text = std::fs::read_to_string(&file).unwrap();
+        let path = dir.join(file.file_name().unwrap());
+        std::fs::write(&path, &text).unwrap();
+        let document = lingua::parse(&text).unwrap();
+        let command = lingua::command_in_file(&document).unwrap().unwrap();
+        let projected = lingua::project(&document).unwrap();
+        assert_eq!(projected.records.len(), 1);
+        assert!(projected.frequencies.is_empty() && projected.rules.is_empty());
+        assert!(projected.extensions.is_empty());
+        expected.push((
+            path,
+            projected.records[0].uid.clone(),
+            command.to_owned(),
+            text,
+        ));
+    }
+    assert_eq!(expected.len(), 6);
+    let (engine, organ) = configured(dir).await;
+    let mut state = FileSyncState::new();
+    let report = tick(&engine, dir, &organ, &mut state).await;
+    assert_eq!(report.created.len(), expected.len());
+    for (path, uid, source, original) in &expected {
+        let row = store::records::get(&engine.store.pool, uid)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.kind, "command");
+        assert_eq!(row.body, *source);
+        assert_eq!(
+            engine::commands::Language::for_record(&engine.store, uid)
+                .await
+                .unwrap(),
+            engine::commands::Language::Lingua
+        );
+        assert_eq!(std::fs::read_to_string(path).unwrap(), *original);
+    }
+    for slug in ["syntax-apples", "syntax-counter", "syntax-daily"] {
+        assert!(
+            store::records::resolve(&engine.store.pool, slug)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    let (path, uid, _, original) = expected
+        .iter()
+        .find(|(path, ..)| path.ends_with("03-records.lingua"))
+        .unwrap();
+    let edited = original.replace("Apples (", "Pears (");
+    assert_ne!(&edited, original);
+    std::fs::write(path, &edited).unwrap();
+    let report = tick(&engine, dir, &organ, &mut state).await;
+    assert_eq!(report.updated_from_disk, [uid.clone()]);
+    let row = store::records::get(&engine.store.pool, uid)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(row.body.contains("Pears ("));
+    engine
+        .act(
+            Action::EditRecordText {
+                target: uid.clone(),
+                head: None,
+                body: Some(row.body.replace("Pears (", "Apples (")),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let report = tick(&engine, dir, &organ, &mut state).await;
+    assert_eq!(report.written_to_disk, [uid.clone()]);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), *original);
+    let report = tick(&engine, dir, &organ, &mut FileSyncState::new()).await;
+    assert!(report.created.is_empty() && report.written_to_disk.is_empty());
+}
+
+#[tokio::test]
+async fn manual_lingua_commands_keep_their_type_and_identity_through_file_sync() {
+    use engine::commands::Language;
+    let tmp = tempfile::tempdir().unwrap();
+    let (engine, organ) = configured(tmp.path()).await;
+    let mut state = FileSyncState::new();
+    tick(&engine, tmp.path(), &organ, &mut state).await;
+    store::concepts::create(&engine.store.pool, "report", &[])
+        .await
+        .unwrap();
+    let source = "print(42);\n";
+    let mut ids = Vec::new();
+    for slug in ["simple-script", "report-script"] {
+        let uid = engine
+            .act(
+                Action::CreateRecord {
+                    slug: Some(slug.to_owned()),
+                    kind: nucleus::RecordKind::Command,
+                    head: slug.into(),
+                    body: source.into(),
+                    quantity: 0.0,
+                },
+                None,
+            )
+            .await
+            .unwrap()
+            .created
+            .unwrap();
+        if slug == "report-script" {
+            engine
+                .act(
+                    Action::SetIdentity {
+                        subject: uid.clone(),
+                        predicate: Some("report".into()),
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+        }
+        engine
+            .command_settings(&uid, Some(Language::Lingua))
+            .await
+            .unwrap();
+        ids.push(uid);
+    }
+    let report = tick(&engine, tmp.path(), &organ, &mut state).await;
+    assert!(
+        ids.iter().all(|uid| report.written_to_disk.contains(uid)),
+        "{report:?}"
+    );
+    let files = lingua::lingua_paths(tmp.path()).unwrap();
+    for (uid, identity) in ids.iter().zip([None, Some("report")]) {
+        let file = files
+            .iter()
+            .map(|p| std::fs::read_to_string(p).unwrap())
+            .find(|s| s.contains(uid))
+            .unwrap();
+        let doc = lingua::parse(&file).unwrap();
+        assert_eq!(lingua::command_in_file(&doc).unwrap(), Some(source));
+        assert!(file.contains("lingua-command"));
+        let projected = lingua::project(&doc).unwrap();
+        assert_eq!(
+            projected.records[0]
+                .assertions
+                .iter()
+                .find(|a| a.identity)
+                .map(|a| a.predicate.as_str()),
+            identity
+        );
+        assert_eq!(
+            engine.command_settings(uid, None).await.unwrap(),
+            (Language::Lingua, false)
+        );
+    }
+    let report = tick(&engine, tmp.path(), &organ, &mut FileSyncState::new()).await;
+    assert!(report.written_to_disk.is_empty() && report.updated_from_disk.is_empty());
+    let other = Engine::open_memory().await.unwrap();
+    let report = other.import_lingua_directory(tmp.path()).await.unwrap();
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    for uid in ids {
+        assert_eq!(
+            other.command_settings(&uid, None).await.unwrap(),
+            (Language::Lingua, true)
+        );
+        assert_eq!(
+            store::records::get(&other.store.pool, &uid)
+                .await
+                .unwrap()
+                .unwrap()
+                .body,
+            source
+        );
+    }
+}
+
 async fn hello(engine: &Engine) -> store::records::RecordRow {
     store::records::resolve(&engine.store.pool, "hello-my-world")
         .await

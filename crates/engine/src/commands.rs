@@ -4,11 +4,90 @@ use store::sqlx::Row;
 
 use crate::{Engine, EngineError};
 
+pub mod script;
 mod runner;
 
 pub use runner::set_child_env;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    Bash,
+    Lingua,
+}
+
+pub(crate) const LANGUAGE_NAMESPACE: &str = "lince.command-language";
+
+impl Language {
+    pub async fn for_record(store: &store::Store, uid: &str) -> Result<Self, EngineError> {
+        Ok(Self::settings(store, uid).await?.0)
+    }
+
+    async fn settings(store: &store::Store, uid: &str) -> Result<(Self, bool), EngineError> {
+        let metadata: Option<String> = store::sqlx::query_scalar(
+            "SELECT fds FROM record_extension WHERE record_uid = ? AND namespace = ?",
+        )
+        .bind(uid)
+        .bind(LANGUAGE_NAMESPACE)
+        .fetch_optional(&store.pool)
+        .await?;
+        let Some(metadata) = metadata else {
+            return Ok((Self::default(), false));
+        };
+        let fields: serde_json::Value = serde_json::from_str(&metadata)?;
+        let language = Self::deserialize(&fields["language"]).map_err(|_| invalid("Unknown Command language"))?;
+        Ok((language, fields["synced"] == true))
+    }
+}
+
+pub(crate) async fn fenced_body(
+    store: &store::Store,
+    row: &store::records::RecordRow,
+    assertions: &[lingua::ProjectedAssertion],
+) -> Result<Option<String>, EngineError> {
+    if row.kind != "command" || Language::for_record(store, &row.uid).await? != Language::Lingua {
+        return Ok(None);
+    }
+    lingua::command_body(&row.body, assertions)
+        .map(Some)
+        .map_err(invalid)
+}
+
 impl Engine {
+    pub async fn command_settings(
+        &self,
+        uid: &str,
+        select: Option<Language>,
+    ) -> Result<(Language, bool), EngineError> {
+        let record = store::records::get(&self.store.pool, uid)
+            .await?
+            .filter(|row| row.kind == "command")
+            .ok_or_else(|| invalid("Choose a Command Record"))?;
+        let (current, synced) = Language::settings(&self.store, uid).await?;
+        let managed = synced || record.file_origin.is_some();
+        if let Some(language) = select.filter(|choice| *choice != current) {
+            if managed {
+                return Err(invalid("This script's language is set by its synced Command file"));
+            }
+            COMMAND_AUTHORING
+                .scope(
+                    true,
+                    self.act(
+                        crate::actions::Action::SetExtension {
+                            target: uid.to_owned(),
+                            namespace: LANGUAGE_NAMESPACE.to_owned(),
+                            fds: serde_json::json!({ "language": language }),
+                        },
+                        None,
+                    ),
+                )
+                .await?;
+            return Ok((language, false));
+        }
+        Ok((current, managed))
+    }
+
     pub fn set_command_directory(&self, directory: &std::path::Path) -> Result<(), EngineError> {
         let metadata = std::fs::symlink_metadata(directory).map_err(invalid)?;
         if !metadata.is_dir() || metadata.file_type().is_symlink() {

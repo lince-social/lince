@@ -52,7 +52,13 @@ impl CodeMarks {
     }
 }
 
+pub struct CodeTools {
+    pub hint: Rc<dyn Fn(u32) -> Option<Arc<str>>>,
+    pub follow: Rc<dyn Fn(&mut World, u32, u32) -> bool>,
+}
+
 pub struct CodeView {
+    tools: Option<CodeTools>,
     line: LineFn,
     style: TextStyleId,
     pub mono: Mono,
@@ -155,7 +161,7 @@ impl World {
             w.effect(move |w| {
                 let i = w.get(index);
                 let _ = w.get(tick);
-                w.untrack(|w| w.code_fill(list, text, i));
+                w.untrack(|w| w.code_fill(list, row, text, i));
             });
             if let Some(n) = number {
                 w.effect(move |w| {
@@ -185,6 +191,7 @@ impl World {
                 marks: CodeMarks::default(),
                 line_h,
                 on_press: def.on_press,
+                tools: None,
                 rows: FxHashMap::default(),
                 gutter: 0.0,
             },
@@ -334,7 +341,21 @@ impl World {
             .collect()
     }
 
-    fn code_fill(&mut self, view: NodeIdx, text: NodeIdx, i: u32) {
+    pub fn code_tools(&mut self, view: NodeIdx, tools: CodeTools) {
+        if let Some(code) = self.code_views.get_mut(&view) {
+            code.tools = Some(tools);
+        }
+    }
+
+    fn code_fill(&mut self, view: NodeIdx, row: NodeIdx, text: NodeIdx, i: u32) {
+        if let Some(tools) = self.code_views.get(&view).and_then(|c| c.tools.as_ref()) {
+            let hint = (tools.hint)(i);
+            let h = self.rows.handlers.entry(row).or_default();
+            if h.tooltip != hint {
+                h.tooltip = hint;
+                self.hit_dirty.insert(self.rows.item[row as usize]);
+            }
+        }
         let Some((f, mono, marks)) = self
             .code_views
             .get(&view)
@@ -384,7 +405,20 @@ impl World {
         };
         let st = *self.styles.t(style);
         let cw = self.text.cell_width(st.face, st.size).max(1e-3);
-        let col = w0 + ((p[0] - gutter).max(0.0) / cw).round() as u32;
+        let cell = (p[0] - gutter) / cw;
+        if clicks == 1
+            && cell >= 0.0
+            && mods.has(Mods::CTRL)
+            && !mods.has(Mods::SHIFT)
+            && let Some(follow) = self.code_views[&view]
+                .tools
+                .as_ref()
+                .map(|t| t.follow.clone())
+            && follow(self, line, w0 + cell.floor() as u32)
+        {
+            return;
+        }
+        let col = w0 + cell.max(0.0).round() as u32;
         f(self, view, line, col, clicks, mods);
     }
 }

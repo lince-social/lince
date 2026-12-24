@@ -45,10 +45,12 @@ impl Engine {
                             "Use the extension editor to change schemas or field values".into(),
                         ));
                     }
-                    if namespace == "lince.command"
-                        && !crate::commands::COMMAND_AUTHORING
-                            .try_with(|allowed| *allowed)
-                            .unwrap_or(false)
+                    if matches!(
+                        namespace.as_str(),
+                        "lince.command" | crate::commands::LANGUAGE_NAMESPACE
+                    ) && !crate::commands::COMMAND_AUTHORING
+                        .try_with(|allowed| *allowed)
+                        .unwrap_or(false)
                     {
                         return Err(EngineError::Forbidden(
                             "Use command authoring to change executable configuration".into(),

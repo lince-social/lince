@@ -1,3 +1,4 @@
+use lince_content::bus::{FieldId, RecordId};
 use lince_content::code::{CodeDef, CodeMarks, LineFn};
 use lince_content::reactive::{Host, RtExt};
 use lince_content::rows::{Action, NIL, NodeIdx, NodeKind, Role, Semantics};
@@ -21,12 +22,14 @@ pub enum Syntax {
     Rust,
     C,
     Hash,
+    Lingua,
 }
 
 impl Syntax {
     pub fn for_name(name: &str) -> Syntax {
         match name.rsplit_once('.').map(|(_, e)| e) {
             Some("rs") => Syntax::Rust,
+            Some("lingua") => Syntax::Lingua,
             Some(
                 "c" | "h" | "cpp" | "hpp" | "cc" | "js" | "jsx" | "mjs" | "ts" | "tsx" | "json",
             ) => Syntax::C,
@@ -68,6 +71,39 @@ pub enum LineState {
     Comment(u8),
     Str,
 }
+
+pub const LINGUA_WORDS: &[&str] = &[
+    "let",
+    "if",
+    "else",
+    "for",
+    "in",
+    "and",
+    "or",
+    "true",
+    "false",
+    "null",
+    "is",
+    "print",
+    "dir",
+    "record",
+    "records",
+    "quantity",
+    "head",
+    "body",
+    "slug",
+    "property",
+    "frequency",
+    "karma",
+    "declaration",
+    "rule",
+    "extension",
+    "query",
+    "str",
+    "get",
+    "push",
+    "len",
+];
 
 const KEYWORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
@@ -143,7 +179,22 @@ pub fn lex_line(
             }
             LineState::Code => {
                 let c = b[i];
-                if syntax == Syntax::Hash && c == b'#' {
+                if syntax == Syntax::Lingua && matches!(c, b'@' | b'#') {
+                    let start = i;
+                    i += 1;
+                    if b.get(i)
+                        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c >= 128)
+                    {
+                        while i < b.len()
+                            && (b[i].is_ascii_alphanumeric()
+                                || b[i] >= 128
+                                || matches!(b[i], b'-' | b'_' | b'.' | b'/'))
+                        {
+                            i += 1;
+                        }
+                    }
+                    out.push((start..i, Token::Keyword));
+                } else if syntax == Syntax::Hash && c == b'#' {
                     out.push((i..b.len(), Token::Comment));
                     i = b.len();
                 } else if syntax != Syntax::Rust && matches!(c, b'"' | b'\'' | b'`') {
@@ -231,6 +282,8 @@ pub fn lex_line(
                     }
                     let words = if syntax == Syntax::Rust {
                         KEYWORDS
+                    } else if syntax == Syntax::Lingua {
+                        LINGUA_WORDS
                     } else {
                         OTHER_KEYWORDS
                     };
@@ -398,6 +451,7 @@ struct View {
 }
 
 pub struct Doc {
+    body: Option<(RecordId, FieldId)>,
     pub rope: Rope,
     pub tab: u8,
     undo: Vec<Step>,
@@ -471,6 +525,7 @@ impl Doc {
 
     pub fn new(text: &str, syntax: Syntax, tab: u8) -> Rc<RefCell<Doc>> {
         Rc::new(RefCell::new(Doc {
+            body: None,
             rope: Rope::from_str(text),
             tab: tab.max(1),
             undo: Vec::new(),
@@ -599,6 +654,7 @@ pub struct EditorDef {
 
 #[derive(Default)]
 pub struct DocStore {
+    bodies: RefCell<FxHashMap<(RecordId, FieldId), std::rc::Weak<RefCell<Doc>>>>,
     docs: RefCell<FxHashMap<Arc<str>, Rc<RefCell<Doc>>>>,
     picked: RefCell<FxHashMap<ItemId, EditorDef>>,
 }
@@ -629,6 +685,34 @@ impl std::fmt::Debug for DocStore {
 }
 
 impl DocStore {
+    pub fn body(
+        &self,
+        w: &mut World,
+        record: RecordId,
+        field: FieldId,
+        syntax: Syntax,
+    ) -> Rc<RefCell<Doc>> {
+        let key = (record, field);
+        let mut bodies = self.bodies.borrow_mut();
+        bodies.retain(|_, doc| doc.strong_count() > 0);
+        let doc = bodies
+            .get(&key)
+            .and_then(std::rc::Weak::upgrade)
+            .filter(|doc| doc.borrow().syntax == syntax)
+            .unwrap_or_else(|| {
+                let doc = Doc::new(&w.store.peek(record, field).display(), syntax, 2);
+                doc.borrow_mut().body = Some(key);
+                bodies.insert(key, Rc::downgrade(&doc));
+                doc
+            });
+        let follower = doc.clone();
+        w.effect(move |w| {
+            let text = w.cell(record, field).display();
+            w.untrack(|w| follow_body(w, &follower, &text));
+        });
+        doc
+    }
+
     pub fn open(&self, def: &EditorDef) -> Rc<RefCell<Doc>> {
         self.docs
             .borrow_mut()
@@ -1920,6 +2004,21 @@ fn runs(v: &[u32]) -> Vec<Range<u32>> {
     out
 }
 
+fn follow_body(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
+    let range;
+    let replacement;
+    {
+        let d = doc.borrow();
+        if d.rope == text {
+            return;
+        }
+        let (at, deleted, inserted) = lince_content::text::session::diff(&d.text(), text);
+        range = d.rope.byte_to_char(at)..d.rope.byte_to_char(at + deleted);
+        replacement = inserted;
+    }
+    edit(w, doc, ItemId::MAX, range, replacement, false);
+}
+
 fn edit(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -1932,6 +2031,23 @@ fn edit(
         let mut d = doc.borrow_mut();
         let len = d.rope.len_chars();
         let range = range.start.min(len)..range.end.min(len);
+        if let Some((uid, field)) = d.body
+            && record
+        {
+            let current = w.store.peek(uid, field).display();
+            if d.rope != &*current {
+                drop(d);
+                follow_body(w, doc, &current);
+                return;
+            }
+            let at = d.rope.char_to_byte(range.start);
+            let delete = d.rope.char_to_byte(range.end) - at;
+            if len - range.len() + text.chars().count() > 65_536
+                || !w.edit_text(uid, field, at, delete, text)
+            {
+                return;
+            }
+        }
         let first = d.rope.char_to_line(range.start);
         let removed_lines = d.rope.char_to_line(range.end) - first + 1;
         let removed: String = d.rope.slice(range.clone()).to_string();
@@ -1942,7 +2058,12 @@ fn edit(
         d.revision += 1;
         let caret_before = d.view(item).map_or(range.start, |v| v.caret.at);
         let caret_after = range.start + inserted_chars;
-        if record {
+        if d.body.is_some() {
+            d.saved = d.revision;
+            if d.syntax != Syntax::Lingua {
+                d.findings.clear();
+            }
+        } else if record {
             d.redo.clear();
             let joined = match d.undo.last_mut() {
                 Some(s)
@@ -2013,6 +2134,9 @@ fn edit(
             views,
         )
     };
+    if doc.borrow().syntax == Syntax::Lingua && !doc.borrow().marks().is_empty() {
+        mark_lines(w, doc, Vec::new());
+    }
     for (it, v) in views {
         w.code_edit(v, first, removed, inserted, count);
         show_marks(w, doc, it);
@@ -2293,6 +2417,26 @@ fn insert(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, text: &str) {
 }
 
 pub fn undo(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, redo: bool) {
+    let body = doc.borrow().body;
+    if let Some((uid, field)) = body {
+        let session = w.session(uid, field);
+        let change = if redo {
+            session.redo_edit()
+        } else {
+            session.undo_edit()
+        };
+        if let Some((at, delete, text)) = change {
+            w.edit_text_from_history(uid, field, at, delete, &text);
+            let current = w.store.peek(uid, field).display();
+            follow_body(w, doc, &current);
+            let caret = doc
+                .borrow()
+                .rope
+                .byte_to_char((at + text.len()).min(current.len()));
+            set_caret(w, doc, item, caret, false, None);
+        }
+        return;
+    }
     let step = {
         let mut d = doc.borrow_mut();
         if redo { d.redo.pop() } else { d.undo.pop() }

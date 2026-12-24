@@ -1,5 +1,130 @@
 use super::*;
 
+#[tokio::test]
+async fn manually_selected_lingua_round_trips_as_a_command_without_editing_the_original() {
+    use engine::{Engine, actions::Action, commands::Language};
+    for identity in [None, Some("report")] {
+        let first = Engine::open_memory().await.unwrap();
+        let source = "print(42);\n";
+        let uid = first
+            .act(
+                Action::CreateRecord {
+                    slug: Some("new-program".into()),
+                    kind: nucleus::RecordKind::Command,
+                    head: "New program".into(),
+                    body: source.into(),
+                    quantity: 0.0,
+                },
+                None,
+            )
+            .await
+            .unwrap()
+            .created
+            .unwrap();
+        if let Some(name) = identity {
+            store::concepts::create(&first.store.pool, name, &[])
+                .await
+                .unwrap();
+            first
+                .act(
+                    Action::SetIdentity {
+                        subject: uid.clone(),
+                        predicate: Some(name.into()),
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+        }
+        first
+            .command_settings(&uid, Some(Language::Lingua))
+            .await
+            .unwrap();
+        let printed = data::render_record(&first.store, &uid).await.unwrap();
+        assert_eq!(
+            lingua::command_in_file(&lingua::parse(&printed).unwrap()).unwrap(),
+            Some(source)
+        );
+        assert!(printed.contains("lingua-command"));
+        assert_eq!(printed.contains("is #report"), identity.is_some());
+        assert!(!printed.contains("is #command"));
+        assert_eq!(
+            first.command_settings(&uid, None).await.unwrap(),
+            (Language::Lingua, false)
+        );
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("new.lingua"), &printed).unwrap();
+        let second = Engine::open_memory().await.unwrap();
+        let report = second.import_lingua_directory(dir.path()).await.unwrap();
+        assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+        let row = store::records::get(&second.store.pool, &uid)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.body, source);
+        assert_eq!(row.kind, "command");
+        assert_eq!(
+            second.command_settings(&uid, None).await.unwrap(),
+            (Language::Lingua, true)
+        );
+        assert_eq!(
+            data::render_record(&second.store, &uid).await.unwrap(),
+            printed
+        );
+        let again = second.import_lingua_directory(dir.path()).await.unwrap();
+        assert!(again.conflicts.is_empty() && again.created.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn printed_commands_keep_their_language_and_source_on_reimport() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("example.lingua");
+    let uid = nucleus::new_uid("r");
+    let source = "if (true) {\n  print(1);\n}\n";
+    let file =
+        format!("Example (@example: 0, is #command) {{ {uid}\n```lingua\n{source}```\n}} {uid}\n");
+    std::fs::write(&path, file).unwrap();
+    for _ in 0..2 {
+        let engine = engine::Engine::open_memory().await.unwrap();
+        let report = engine
+            .import_lingua_directory(directory.path())
+            .await
+            .unwrap();
+        assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+        let printed = data::render_record(&engine.store, &uid).await.unwrap();
+        let document = lingua::parse(&printed).unwrap();
+        assert_eq!(lingua::command_in_file(&document).unwrap(), Some(source));
+        std::fs::write(&path, printed).unwrap();
+    }
+}
+
+#[test]
+fn the_synced_examples_still_run_as_files() {
+    let directory = tempfile::tempdir().unwrap();
+    populated_instance(directory.path(), "3");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua");
+    let mut failures = Vec::new();
+    for path in lingua::lingua_paths(&examples).unwrap() {
+        let source = read_source(&path).unwrap();
+        if let Err(error) = run_source(&path, &source, Some(directory.path().to_owned())) {
+            failures.push(error);
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn command_files_execute_only_their_explicit_source_with_original_line_numbers() {
+    let path = Path::new("example.lingua");
+    let text = "Example (@example: 0, is #command) {\n```lingua\nprint(1 / 0);\n```\n}\n";
+    let error = run_source(path, text, None).unwrap_err();
+    assert!(error.contains("example.lingua:3:"), "{error}");
+    run_source(path, &text.replace(", is #command", ""), None).unwrap();
+    run_source(path, &text.replace("1 / 0", "1 + 2"), None).unwrap();
+}
+
 #[test]
 fn pure_scripts_ignore_unavailable_database_directories() {
     let directory = tempfile::tempdir().unwrap();

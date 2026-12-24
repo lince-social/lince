@@ -1,0 +1,21 @@
+Import "24-Verification.lingua"
+
+Review of Sync Castle (
+    @design-review: 0,
+    is #chapter,
+    #contains "24-Verification.lingua#r_09JM6EJJ8NN189X7RJ68XSM98P",
+    #contains "24-Verification.lingua#r_67ZFPE0BZTHETH4BBSCA4FKP8Z",
+    #contains "24-Verification.lingua#r_65TEDSBV3WM961X9NFZ9GNBXZD"
+) { r_37ZJRC1XS1BMND7NXRD6TD23TQ
+The review followed a folder from its first configuration to the activity view. The sample used a 520 × 540 Castle.
+} r_37ZJRC1XS1BMND7NXRD6TD23TQ
+
+The first screen (@design-sync-castle: 0) { r_5D4RQYTTXTCAVS9BC43N15YSK1
+The first screen showed a personal folder and Sources. In the captured layout, Workspace name appeared at y 2,170 and Save sync history at y 4,351.
+} r_5D4RQYTTXTCAVS9BC43N15YSK1
+
+Extension @design-sync-castle "lince.resource" {
+    uri "sync-castle.png"
+    title "Sync Castle"
+    media_type "image/png"
+}

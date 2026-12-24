@@ -623,6 +623,7 @@ fn text(w: &mut World, pane: NodeIdx, k: &Rc<Kept>) {
         };
         let build = editor::editor(doc.clone(), k1.face, TEXT_SIZE);
         build(w, k1.item, host);
+        lang::attach_native(w, &k1);
         if let Some(view) = doc.borrow().view_node(k1.item) {
             w.code_gutter(view, GUTTER);
         }

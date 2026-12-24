@@ -1,5 +1,6 @@
 use crate::credits;
 use crate::runs::{Ask, CommandRunInfo, Created, FilesRun, OutputView, mailbox};
+use crate::runs::{CommandLanguage, CommandSettings};
 use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Live, NIL, NodeIdx, NodeKind, Role, Semantics};
@@ -243,10 +244,64 @@ fn commands(w: &mut World, sub: SubId) -> Vec<(RecordId, Arc<str>, Arc<str>)> {
     out
 }
 
+pub type LanguageState = Signal<Result<Option<CommandSettings>, Arc<str>>>;
+
+#[derive(Default)]
+struct Languages(RefCell<FxHashMap<RecordId, LanguageState>>);
+
+pub fn select_language(
+    w: &mut World,
+    record: RecordId,
+    state: LanguageState,
+    choice: Option<CommandLanguage>,
+) {
+    w.set(state, Ok(None));
+    let id = w.run(
+        None,
+        Some(record),
+        &FilesRun::CommandLanguage { select: choice }.spec(),
+    );
+    w.on_run_end(id, move |w, result| {
+        let answer = match result {
+            RunState::Failed(why) => Err(why.clone()),
+            _ => result
+                .reply()
+                .and_then(|r| r.get::<CommandSettings>())
+                .copied()
+                .map(Some)
+                .ok_or_else(|| Arc::from("Command language unavailable")),
+        };
+        w.set(state, answer);
+        w.forget_run(id);
+    });
+}
+
+pub fn language_settings(w: &mut World, record: RecordId) -> LanguageState {
+    let shared = w.ext::<Languages>().unwrap_or_else(|| {
+        let shared = Rc::new(Languages::default());
+        w.set_ext(shared.clone());
+        shared
+    });
+    if let Some(state) = shared.0.borrow().get(&record) {
+        return *state;
+    }
+    let root = w.rt().root();
+    let state = w.within(root, |w| w.signal(Ok(None)));
+    shared.0.borrow_mut().insert(record, state);
+    select_language(w, record, state, None);
+    state
+}
+
 fn run(w: &mut World, k: &Rc<Kept>) {
     let Some(record) = w.peek(k.record).flatten() else {
         return;
     };
+    if let Some(languages) = w.ext::<Languages>()
+        && let Some(state) = languages.0.borrow().get(&record)
+        && !matches!(w.peek(*state), Some(Ok(Some(_))))
+    {
+        return say(w, k, "Wait for the Command language to load before running");
+    }
     if k.starting.get()
         || w.peek(k.runs)
             .is_some_and(|r| r.iter().any(|r| r.finished_ms.is_none()))
@@ -254,16 +309,19 @@ fn run(w: &mut World, k: &Rc<Kept>) {
         return;
     }
     let field = k.script_field.get();
-    let script = if field != NIL {
-        if w.fields
+    if field != NIL
+        && w.fields
             .get(&field)
             .is_some_and(|fs| fs.field.is_composing())
-        {
-            return say(w, k, "Finish typing or pasting before running");
-        }
+    {
+        return say(w, k, "Finish typing or pasting before running");
+    }
+    let script = if field != NIL {
         w.field_text(field).unwrap_or_default().to_string()
+    } else if let Some(body) = w.schema.id("body") {
+        w.store.peek(record, body).display().to_string()
     } else {
-        String::new()
+        return say(w, k, "The Command body is unavailable");
     };
     let cwd = k.cwd.borrow().clone();
     let id = w.run(
@@ -1060,52 +1118,60 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             });
         });
     }
-    look::label(w, parent, NOTE, INK, "Shell script");
     if let Some(body) = body {
-        let scroll = w.node(
-            parent,
-            NodeKind::Scroll,
-            LayoutStyle::column()
-                .w(Sizing::Fill(1.0))
-                .h(Sizing::Fixed(240.0))
-                .scroll_y(),
-            look::field_visual(),
-        );
-        let style = TextStyle {
-            face: w.mono_face,
-            size: CODE,
-            line_height: look::LINE_HEIGHT,
-            colour: INK,
-        };
-        let f = w.field(
-            scroll,
-            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
-            Visual::NONE,
-            style,
-            FieldBinding::Cell {
-                record,
-                field: body,
-            },
-            true,
-        );
-        w.semantics(
-            f,
-            Semantics {
-                role: Role::TextInput,
-                name: Some("Shell script".into()),
-                ..Default::default()
-            },
-        );
-        if let Some(fs) = w.fields.get_mut(&f) {
-            fs.field.max_chars = MAX_SCRIPT_CHARS;
-        }
-        k.script_field.set(f);
-        let k4 = k.clone();
-        w.on_cleanup(move |_w| {
-            if k4.script_field.get() == f {
-                k4.script_field.set(NIL);
+        let script = k.clone();
+        let raw = move |w: &mut World, parent: NodeIdx| {
+            let scroll = w.node(
+                parent,
+                NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(240.0))
+                    .scroll_y(),
+                look::field_visual(),
+            );
+            let style = TextStyle {
+                face: w.mono_face,
+                size: CODE,
+                line_height: look::LINE_HEIGHT,
+                colour: INK,
+            };
+            let f = w.field(
+                scroll,
+                LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
+                Visual::NONE,
+                style,
+                FieldBinding::Cell {
+                    record,
+                    field: body,
+                },
+                true,
+            );
+            w.semantics(
+                f,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some("Command script".into()),
+                    ..Default::default()
+                },
+            );
+            if let Some(fs) = w.fields.get_mut(&f) {
+                fs.field.max_chars = MAX_SCRIPT_CHARS;
             }
-        });
+            script.script_field.set(f);
+            let k4 = script.clone();
+            w.on_cleanup(move |_w| {
+                if k4.script_field.get() == f {
+                    k4.script_field.set(NIL);
+                }
+            });
+        };
+        if let Some(hook) = w.ext::<lince_component_hosts::CommandSource>() {
+            (hook.0)(w, parent, record, 240.0, Rc::new(raw));
+        } else {
+            look::label(w, parent, NOTE, INK, "Shell script");
+            raw(w, parent);
+        }
         status_line(w, parent, "Script save status", move |w| {
             w.save_status_tracked(record, body).label().into()
         });
@@ -1116,7 +1182,7 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         directory,
         NOTE,
         INK,
-        "Working directory on this machine (~ is your home)",
+        "Bash working directory (~ is your home) · Lingua reads this Lince",
     );
     let initial = k.cwd.borrow().clone();
     let cwd = look::input(

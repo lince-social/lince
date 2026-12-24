@@ -3,6 +3,59 @@ use tokio::time::{sleep, timeout};
 
 use super::*;
 
+#[tokio::test]
+async fn a_synced_lingua_command_never_starts_a_shell_even_with_different_editor_text() {
+    let fixture = Fixture::new();
+    let uid = &fixture.command;
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let text =
+        format!("Sum (@sum: 0, is #command) {{ {uid}\n```lingua\nprint(1);\n```\n}} {uid}\n");
+    std::fs::write(fixture.root().join("sum.lingua"), text).unwrap();
+    let report = engine
+        .import_lingua_directory(fixture.root())
+        .await
+        .unwrap();
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    let request = Request::Run {
+        command: uid.clone(),
+        script: "echo unexpected".into(),
+        cwd: fixture.root().display().to_string(),
+    };
+    let Response::Started { run } = fixture.host.request(&engine, request).await.unwrap() else {
+        panic!("expected Lingua run");
+    };
+    let events = fixture.finish(&run).await;
+    assert!(output(&events).is_empty());
+    assert!(matches!(
+        events.last(),
+        Some(Event::Finished { error: Some(_), .. })
+    ));
+    assert!(
+        engine
+            .command_settings(uid, Some(engine::commands::Language::Bash))
+            .await
+            .is_err()
+    );
+    let request = Request::Run {
+        command: uid.clone(),
+        script: "dir = \"missing\"; print(1 + 2); print(head(@sum));".into(),
+        cwd: String::new(),
+    };
+    let Response::Started { run } = fixture.host.request(&engine, request).await.unwrap() else {
+        panic!("expected Lingua run");
+    };
+    let events = fixture.finish(&run).await;
+    assert_eq!(output(&events), b"3\r\nSum\r\n");
+    assert!(matches!(
+        events.last(),
+        Some(Event::Finished {
+            exit_code: Some(0),
+            error: None,
+            ..
+        })
+    ));
+}
+
 struct Fixture {
     host: CommandHost,
     command: String,
@@ -106,7 +159,7 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         if let Ok(runs) = self.host.0.runs.lock() {
             for active in runs.values() {
-                stop(&active.handle, active.pid);
+                active.stop();
             }
         }
     }
@@ -123,6 +176,15 @@ fn output_frames(events: &[Event]) -> impl Iterator<Item = Vec<u8>> {
 
 fn output(events: &[Event]) -> Vec<u8> {
     output_frames(events).flatten().collect()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ordinary_commands_default_to_bash() {
+    let fixture = Fixture::new();
+    let run = fixture.start("[[ -n $BASH_VERSION ]] && printf bash-confirmed");
+    let bytes = output(&fixture.finish(&run).await);
+    assert!(String::from_utf8_lossy(&bytes).contains("bash-confirmed"));
 }
 
 #[cfg(unix)]
@@ -372,6 +434,47 @@ fn history_paths_reject_traversal_and_symlinks_and_home_is_portable() {
         std::os::unix::fs::symlink(fixture.root(), fixture.root().join("trash"))
             .expect("symlink used to exercise journal rejection");
         assert!(journal::directory(fixture.root(), &fixture.command).is_err());
+    }
+}
+
+#[tokio::test]
+async fn language_changes_are_explicit_and_do_not_rewrite_the_body() {
+    use engine::commands::Language;
+    let engine = engine::Engine::open_memory().await.unwrap();
+    let body = "print(1);";
+    let uid = engine
+        .act(
+            engine::actions::Action::CreateRecord {
+                slug: None,
+                kind: nucleus::RecordKind::Command,
+                head: "Scratch".into(),
+                body: body.into(),
+                quantity: 0.0,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    assert_eq!(
+        engine.command_settings(&uid, None).await.unwrap(),
+        (Language::Bash, false)
+    );
+    for language in [Language::Lingua, Language::Bash] {
+        engine.command_settings(&uid, Some(language)).await.unwrap();
+        assert_eq!(
+            engine.command_settings(&uid, None).await.unwrap(),
+            (language, false)
+        );
+        assert_eq!(
+            store::records::get(&engine.store.pool, &uid)
+                .await
+                .unwrap()
+                .unwrap()
+                .body,
+            body
+        );
     }
 }
 

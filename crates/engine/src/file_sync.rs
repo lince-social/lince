@@ -101,13 +101,15 @@ impl Engine {
         Ok(query)
     }
 
-    pub async fn file_sync_tick(
-        &self,
-        dir: &Path,
-        organ_uid: &str,
-        state: &mut FileSyncState,
-    ) -> Result<FileSyncReport, EngineError> {
-        self.file_sync_tick_with(dir, organ_uid, state, None).await
+    pub fn file_sync_tick<'a>(
+        &'a self,
+        dir: &'a Path,
+        organ_uid: &'a str,
+        state: &'a mut FileSyncState,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<FileSyncReport, EngineError>> + Send + 'a>,
+    > {
+        Box::pin(self.file_sync_tick_with(dir, organ_uid, state, None))
     }
 
     async fn file_sync_tick_with(

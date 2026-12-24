@@ -817,6 +817,26 @@ impl super::Adapter {
                 command,
             };
             self.runs.start(id, false, move |ctx| match run {
+                FilesRun::CommandLanguage { select } => Box::pin(async move {
+                    use engine::commands::Language;
+                    use lince_files::runs::{CommandLanguage, CommandSettings};
+                    let select = select.map(|language| match language {
+                        CommandLanguage::Bash => Language::Bash,
+                        CommandLanguage::Lingua => Language::Lingua,
+                    });
+                    let (language, managed) = commands
+                        .engine
+                        .command_settings(&commands.command, select)
+                        .await
+                        .map_err(|e| Arc::from(e.to_string()))?;
+                    Ok(Some(Reply::new(CommandSettings {
+                        language: match language {
+                            Language::Bash => CommandLanguage::Bash,
+                            Language::Lingua => CommandLanguage::Lingua,
+                        },
+                        managed,
+                    })))
+                }) as Work,
                 FilesRun::CommandStart { script, cwd } => {
                     Box::pin(commands.start(script, cwd)) as Work
                 }

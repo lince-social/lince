@@ -2,6 +2,7 @@ mod automation;
 mod habits;
 
 use super::*;
+use crate::commands::Language;
 use ::lingua::{self, ProjectedAssertion, ProjectedRecord, grammar::grammar as ast};
 use automation::Automation;
 use std::borrow::Cow;
@@ -176,6 +177,7 @@ impl Engine {
         for record in &mut projected.records {
             nucleus::performance::add("file-sync-lingua-validation-records", 1);
             normalize(record)?;
+            record.command_source().map_err(invalid)?;
             let (quantity, _) = record
                 .quantity
                 .as_ref()
@@ -281,11 +283,14 @@ impl Engine {
                             .and_then(|uid| concepts.get(uid).cloned()),
                     });
                 }
+                let body = crate::commands::fenced_body(&self.store, &row, &assertions)
+                    .await?
+                    .unwrap_or(row.body);
                 let mut record = ProjectedRecord {
                     uid: row.uid,
                     slug: row.slug,
                     head: row.head,
-                    body: row.body,
+                    body,
                     quantity: Some((
                         row.quantity.to_string(),
                         row.unit_uid
@@ -337,6 +342,41 @@ impl Engine {
             (&left.target_slug, &left.namespace).cmp(&(&right.target_slug, &right.namespace))
         });
         Ok(extensions)
+    }
+
+    async fn create_synced_record(
+        &self,
+        record: &ProjectedRecord,
+        origin: Option<&str>,
+    ) -> Result<(), EngineError> {
+        let script = record.command_source().map_err(invalid)?;
+        let draft = crate::record_creation::Draft {
+            uid: record.uid.clone(),
+            head: record.head.clone(),
+            body: script.unwrap_or(&record.body).to_owned(),
+            slug: record.slug.clone(),
+            quantity: record
+                .quantity
+                .as_ref()
+                .ok_or_else(|| invalid("A synchronized Record needs a quantity"))?
+                .0
+                .clone(),
+            file_origin: origin.map(str::to_owned),
+            ..Default::default()
+        };
+        if script.is_some() {
+            self.create_record_draft_kind(
+                draft,
+                nucleus::RecordKind::Command,
+                Some(Language::Lingua),
+                None,
+                nucleus::execution::now(),
+            )
+            .await?;
+        } else {
+            self.act(Action::CreateRecordDraft { draft }, None).await?;
+        }
+        Ok(())
     }
 
     async fn apply_lingua_record(
@@ -396,30 +436,25 @@ impl Engine {
             meanings.insert(name.clone(), concept);
         }
         if created {
-            self.act(
-                Action::CreateRecordDraft {
-                    draft: crate::record_creation::Draft {
-                        uid: record.uid.clone(),
-                        head: record.head.clone(),
-                        body: record.body.clone(),
-                        slug: record.slug.clone(),
-                        quantity: quantity.clone(),
-                        ..Default::default()
-                    },
-                },
-                None,
-            )
-            .await?;
+            self.create_synced_record(record, None).await?;
         } else {
             let previous = previous
                 .as_ref()
                 .expect("only existing Records reach the update branch");
-            if previous.head != record.head || previous.body != record.body {
+            let body = record
+                .command_source()
+                .map_err(invalid)?
+                .unwrap_or(&record.body);
+            let old_body = previous
+                .command_source()
+                .map_err(invalid)?
+                .unwrap_or(&previous.body);
+            if previous.head != record.head || old_body != body {
                 self.act(
                     Action::EditRecordText {
                         target: record.uid.clone(),
                         head: Some(record.head.clone()),
-                        body: Some(record.body.clone()),
+                        body: Some(body.to_owned()),
                     },
                     None,
                 )
@@ -911,11 +946,11 @@ impl Engine {
                     }
                 }
                 let ids: Vec<_> = document.records.iter().map(|record| record.uid.as_str()).collect();
-                let routes: Vec<(String, Option<String>, Option<String>)> = store::sqlx::query_as(
-                    "SELECT r.uid,r.organ_uid,r.file_origin FROM json_each(?) requested
+                let routes: Vec<(String, Option<String>, Option<String>, String)> = store::sqlx::query_as(
+                    "SELECT r.uid,r.organ_uid,r.file_origin,r.kind FROM json_each(?) requested
                      CROSS JOIN record r ON r.uid=requested.value WHERE r.deleted_at IS NULL"
                 ).bind(serde_json::to_string(&ids)?).fetch_all(&self.store.pool).await?;
-                let routes: HashMap<_,_> = routes.into_iter().map(|(uid, organ, origin)| (uid, (organ, origin))).collect();
+                let routes: HashMap<_,_> = routes.into_iter().map(|(uid, organ, origin, kind)| (uid, (organ, origin, kind))).collect();
                 let current = if state.files.get(path).is_some_and(|known| known.source != document.source)
                     || (scope.is_some() && !state.files.contains_key(path)) {
                     self.lingua_records(&ids).await?
@@ -945,7 +980,8 @@ impl Engine {
                         nucleus::performance::add("file-sync-declaration-sets-prepared", 1);
                         declared.keys().cloned().collect()
                     });
-                    if let Err(reason) = self.check_body_links(&record.body, pending).await? { return Err(invalid(reason)); }
+                    let script = record.command_source().map_err(invalid)?.is_some();
+                    if !script && let Err(reason) = self.check_body_links(&record.body, pending).await? { return Err(invalid(reason)); }
                     if let Some(known) = state.files.get(path).filter(|known| known.source != document.source) {
                         if let Some(previous) = known.records.iter().find(|r| r.uid == record.uid) {
                             let current = current.get(&record.uid);
@@ -954,12 +990,16 @@ impl Engine {
                             }
                         }
                     }
-                    if let Some((owner, file_origin)) = routes.get(&record.uid) {
+                    if let Some((owner, file_origin, kind)) = routes.get(&record.uid) {
                         if owner.as_deref() != Some(organ) {
                             return Err(invalid("The Record belongs to another Organ"));
                         }
                         if file_origin.as_deref() != origin {
                             return Err(invalid("The Record belongs to another file origin"));
+                        }
+                        let stored_script = kind == "command" && Language::for_record(&self.store, &record.uid).await? == Language::Lingua;
+                        if script != stored_script {
+                            return Err(invalid("Sync cannot change an existing Record into or out of a Lingua Command"));
                         }
                         if scope.is_some() && !state.files.contains_key(path)
                             && current.get(&record.uid) != Some(record) {
@@ -1031,28 +1071,7 @@ impl Engine {
                         {
                             return Ok(None);
                         }
-                        self.act(
-                            Action::CreateRecordDraft {
-                                draft: crate::record_creation::Draft {
-                                    uid: record.uid.clone(),
-                                    head: record.head.clone(),
-                                    body: record.body.clone(),
-                                    slug: record.slug.clone(),
-                                    quantity: record
-                                        .quantity
-                                        .as_ref()
-                                        .ok_or_else(|| {
-                                            invalid("A synchronized Record needs a quantity")
-                                        })?
-                                        .0
-                                        .clone(),
-                                    file_origin: origin.map(str::to_owned),
-                                    ..Default::default()
-                                },
-                            },
-                            None,
-                        )
-                        .await?;
+                        self.create_synced_record(record, origin).await?;
                         self.lingua_record(&record.uid).await
                     })
                     .await?;

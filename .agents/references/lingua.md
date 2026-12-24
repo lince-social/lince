@@ -57,7 +57,28 @@ That is normal, not a defect.
 `crates/lingua/src/grammar.rs` is the syntax authority. The parser, formatter,
 and checker share this typed `rust-sitter` grammar. See the Lingua Record in
 `institute/trails/Lince.lingua` and the examples in
-`institute/examples/lingua/`.
+`institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua/`.
+
+To sync a script, give its Record the identity `is #command` and put the
+source in a single fenced `lingua` block. Sync stores the source and its
+language without executing it or importing declarations inside the block.
+Export preserves the Record's identity. When `is #command` is absent, a
+Lingua Command uses a `lingua-command` fence, even if it has no identity.
+In those Records an ordinary `lingua` example remains documentation.
+Use `lince lingua FILE` to run a file containing one such Command. In Lince,
+open the Command and choose Run to read the active instance. The script's
+`dir` setting only affects the CLI.
+
+New Commands default to Bash on Unix. Select Lingua to change the interpreter
+without converting the source. Synced scripts keep their declared language.
+Code editor is optional in Command and in the editable description of a
+Command Record. Both editors share the Record's changes and undo history.
+
+In the code editor or a `.lingua` IDE tab, type `@` for Records or `#` for
+concepts from the open database. Names in scope and built-in functions
+appear as you type. Ctrl+Space also requests suggestions. Ctrl+click an
+`@reference` to open its Record. Hover over a highlighted line for the
+first syntax or binding error. Checking code never runs the script.
 
 ## Commands
 

@@ -275,36 +275,52 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         let is_long = w.read(long);
         if m.shows_editor() {
             if def.editable {
-                let scroll = w.node(
-                    content,
-                    NodeKind::Scroll,
-                    LayoutStyle::column()
-                        .w(Sizing::Fill(1.0))
-                        .h(Sizing::Fixed(def.editor_h))
-                        .scroll_y(),
-                    kit::editor_visual(),
-                );
-                let f = w.field(
-                    scroll,
-                    LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
-                    Visual::NONE,
-                    kit::text(kit::BODY, kit::SAND_INK),
-                    FieldBinding::Cell {
-                        record,
-                        field: body,
-                    },
-                    true,
-                );
-                w.semantics(
-                    f,
-                    Semantics {
-                        role: Role::TextInput,
-                        name: Some("Description".into()),
-                        ..Default::default()
-                    },
-                );
-                if let Some(fs) = w.fields.get_mut(&f) {
-                    fs.field.max_chars = BODY_MAX;
+                let raw = move |w: &mut World, host: NodeIdx| {
+                    let scroll = w.node(
+                        host,
+                        NodeKind::Scroll,
+                        LayoutStyle::column()
+                            .w(Sizing::Fill(1.0))
+                            .h(Sizing::Fixed(def.editor_h))
+                            .scroll_y(),
+                        kit::editor_visual(),
+                    );
+                    let f = w.field(
+                        scroll,
+                        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
+                        Visual::NONE,
+                        kit::text(kit::BODY, kit::SAND_INK),
+                        FieldBinding::Cell {
+                            record,
+                            field: body,
+                        },
+                        true,
+                    );
+                    w.semantics(
+                        f,
+                        Semantics {
+                            role: Role::TextInput,
+                            name: Some("Description".into()),
+                            ..Default::default()
+                        },
+                    );
+                    if let Some(fs) = w.fields.get_mut(&f) {
+                        fs.field.max_chars = BODY_MAX;
+                    }
+                };
+                if let Some(hook) = w.ext::<lince_component_hosts::CommandSource>()
+                    && let Some(kind) = w.schema.id("kind")
+                    && &*w.cell(record, kind).display() == "command"
+                {
+                    let host = w.node(
+                        content,
+                        NodeKind::Box,
+                        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+                        Visual::NONE,
+                    );
+                    w.untrack(|w| (hook.0)(w, host, record, def.editor_h, Rc::new(raw)));
+                } else {
+                    raw(w, content);
                 }
             } else {
                 let t = w.bound_label(

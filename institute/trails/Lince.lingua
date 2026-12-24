@@ -1,5 +1,4 @@
 Ideas (@ideas: 0) {
-
   - [ ] The simulation features should be enough to be able to simulate in gui, with user controlling things, two fake linces trading things in transfer in two different components, something might have to be fed into them to give them their different identity of being of a fake organ, or a special made testing sand will have to be done.
 
   - [ ] fiote model that shows me when it is working in something so when it is editing a document i can see it being physically closer to the General File Sync relatonn castle vision of those files and the tool calls of read/write are visually seen by each model, maybe i can get a 3d space where models have chairs and desks and when they make a tool call to read a file we see them visuallymaking a copy of afile from the relation sand (just a visual gag) and then moving closer to center of scene with the relation sands, to enact the change they weant ot make.
@@ -555,7 +554,7 @@ A script can select a Lince directory with `dir = "..."`; `--directory` takes pr
 
 `print` can show values, Record quantities and properties, Protein query results, and existing declarations. For example, `print("Quantity is: " + str(quantity(@my-record) + 2))` prints `Quantity is: 12` when that Record's quantity is 10. Printing a definition does not run its conditions or actions. Running a script leaves its source and database data unchanged. Checking and formatting work without a database, and importing or syncing a document never executes script statements.
 
-Scripts support `if` / `else if` / `else` and `for item in array` with brace blocks. Each block has its own local names; assignments can update a variable declared outside it. Use `result = push(result, value)` to collect values, then `print(result)`. Examples of declarations, expressions, conditions, loops, printing, and database reads are in `institute/examples/lingua/`.
+Scripts support `if` / `else if` / `else` and `for item in array` with brace blocks. Each block has its own local names; assignments can update a variable declared outside it. Use `result = push(result, value)` to collect values, then `print(result)`. Examples of declarations, expressions, conditions, loops, printing, and database reads are in `institute/trails/ergon/hephaestus/computer-science/programming-languages-and-implementation/lingua/`.
 }
 
 Blood (@blood: 0, #instinct, #part-of @ontology) {
@@ -636,6 +635,83 @@ Areas of Influence are shapes you put in the canvas. They can have some logic be
 
 These and many more behaviors add logic and customization to your experience on the interface.
 
+
+# Design primitives
+
+[Open design work](../Design.md) · [Final](../README.md) · [Laboratory](#laboratory)
+
+At rest, give the work the most space. During an action, keep the target, proposed change and consequence together. Afterwards, show what took effect and how to recover. Someone joining midway should be able to tell which object will change if they press Enter.
+
+## Where a change belongs
+
+| Layer | Reuse | What the caller decides |
+|---|---|---|
+| Theme | [Tokens and presets](../../../../crates/presentation-models/src/tokens.rs), [resolution](../../../../crates/controls/src/theme.rs), [Content](../../../../crates/content/src/theme.rs) | Which role expresses the state and where an override ends |
+| Control | [Shared look and layout](../../../../crates/controls/src/look.rs), [icons](../../../../crates/controls/src/icon.rs), [dropdown](../../../../crates/controls/src/dropdown.rs), [popup](../../../../crates/controls/src/popup.rs), [text selection](../../../../crates/content/src/text/select.rs) | Name, value, range, permission and effect |
+| Component | [Panel parts](../../../../crates/components/src/parts.rs), [Record kit](../../../../crates/records/src/kit.rs), [Fiote forms](../../../../crates/fiote-castle/src/session/settings/parts.rs) | Subject, reading order, state ownership, commitment and recovery |
+| Workspace | [Inspector](../../../../crates/workspace/src/component.rs), [canvas operations](../../../../crates/interface/src/canvas_host/desk/edits.rs) | Selection, grouping, authority, persistence and undo scope |
+
+Use the smallest existing builder that owns the behavior. A recurring defect in two consumers is a reason to look for a shared fix. A domain rule such as when a transfer becomes binding belongs in the component.
+
+## Controls
+
+### Labels, values and text
+
+- Give each input one visible caption or an unambiguous shared heading. Match its accessible name. A placeholder may illustrate a value. Keep the label and unit readable after typing. Two equal numbers must still be distinguishable.
+- Size a short value for its sign, precision and unit. Let paths and prose use remaining width. Preserve parsing, precision, limits and the full editable value when space runs out. Leave an invalid draft in place with a specific correction.
+- Use shared type roles, padding, gaps and hit areas. Apply scale once. Keep glyphs legible over the actual surface. Use named icons with a keyboard route.
+- Make readouts, errors and messages selectable and copyable. Check accents, emoji, line breaks and exact clipboard content. Preserve links, secret fields and deliberate drag handles. [Message text](../../../../crates/boards/src/threads/message.rs) and [the text case](../../../../crates/interface/cases/design-system-text.case) are examples.
+
+### Selection, focus and input
+
+- Show the chosen value, keyboard focus and pointer hover independently. Test three different rows at once. Pair selected ink with the resolved fill in all four presets and after local overrides. The [current automated selection check](../../../../crates/interface/src/driver/run.rs) uses 3:1. A higher threshold remains a design decision.
+- Pressing a trigger twice closes its menu. Escape dismisses the top layer and returns focus to its trigger without changing the value. Enter applies the displayed choice once. Tab follows visible reading order and skips hidden or clipped destinations. Keep the last row reachable by keyboard and pointer.
+- Match the hit area to the painted control, including edges. A tooltip, title or overlay must never redirect a press to the item underneath. Keep the caret, draft and reading position stable while data arrives.
+
+### Navigation and fit
+
+- Keep the current destination identifiable. Separate places from filters, commands and information. Use the person's task words in search. Keep expert commands and existing direct paths available.
+- Move optional detail behind a named route. Keep identity, audience, unsaved work, missing prerequisites and unresolved failures in view when they affect the next action.
+- Wrap or condense a secondary control before displacing the subject. Give the active page a clear scroll owner. Preserve its position, selection, drafts and focus across resize, language changes and a round trip to another page.
+- Resize the component as well as the viewport. A camera crop can hide a control without exercising its layout. Test one pixel either side of the first wrap.
+
+### Results and recovery
+
+- Distinguish a draft, a saved setting, an operation in progress and a confirmed result in words. Bind the result to the object, revision and input that produced it. A successful settings save is evidence only about those settings.
+- Show a previous result with its age or source when the current operation fails. Keep the error, retry and cancellation near the affected action. Prevent duplicate submissions and late replies from overwriting newer work.
+- Before sharing, show source, destination, direction, acting identity and whether future edits propagate. Distinguish a copy, a continuing sync, a proposal and a confirmed transfer. Keep grants and explicit confirmation intact.
+- Honor each command's existing scope. Cancel, Clear, Reset and Undo can affect different things. Verify the actual result independently, including after reopening when persistence is promised. Never erase another person's later edit.
+
+### Composition
+
+| Task | Keep together | Put within reach |
+|---|---|---|
+| Read a Record | Title, prose, disambiguating identity, audience, unsaved state | Metadata, empty properties, extensions |
+| Edit a rule | Target, condition, threshold and unit, consequence, live state | Limits, history, alternate rule types |
+| Run a study | Specimen, revision, focused dimension, last result with units, phase and Stop | Arrays, receipts and replay identifiers |
+| Edit a Sand | Subject, caret or selection, bounds and named handle in Edit | Properties, advanced styling and source |
+
+For groups, make the destination of every action inspectable. An independent copy responds locally unless an explicit broadcast is intended. Save the intended members and verify targets on reopen. Keep the camera recoverable after a temporary move.
+
+## Laboratory
+
+Open **Laboratory → Design system** for [isolated controls](../../../../crates/interface/src/driver/panel/design_system.rs). Use the [Store gallery](../../../../crates/interface/src/gallery.rs) for miniatures and [Showoff](../../../../crates/interface/src/driver/showoff.rs) for whole objects.
+
+| Question | Replay |
+|---|---|
+| Can I find the example, inspect the builder and reset only the example? | [Catalogue](../../../../crates/interface/cases/design-system-catalogue.case) |
+| Which item is chosen, focused or under the pointer? | [Dropdown](../../../../crates/interface/cases/design-system-dropdown.case), [rows](../../../../crates/interface/cases/design-system-rows.case), [popups](../../../../crates/interface/cases/design-system-popups.case) |
+| Do units, precision, invalid drafts, local overrides and reset survive? | [Fields](../../../../crates/interface/cases/design-system-fields.case), [slider](../../../../crates/interface/cases/design-system-slider.case), [color](../../../../crates/interface/cases/design-system-color.case), [dates](../../../../crates/interface/cases/design-system-dates.case) |
+| What will this do and what actually happened? | [Actions](../../../../crates/interface/cases/design-system-actions.case), [text](../../../../crates/interface/cases/design-system-text.case), [progress](../../../../crates/interface/cases/design-system-progress.case) |
+
+## Adoption
+
+1. Reproduce the smallest current failure. Prioritize wrong targets, lost work and misleading success, then legibility, discovery and space for the subject. Historical captures suggest questions. Current behavior decides the fix.
+2. Keep shared examples independent of accounts, devices and network access. Verify a second caller, such as [Protein](../../../../crates/records/src/protein.rs) and [Theme](../../../../crates/workspace/src/customization.rs) for selection. Preserve the nearest working case. Include the [Ailuros checks](../Ailuros.md#ailuros-every-round) when affected.
+3. Check default placement, narrow and wide sizes, larger type, English and Brazilian Portuguese, Dark, Light, Moss and Comfy Pink. Exercise pointer and keyboard, empty and populated states, loading, refusal, retry and return.
+4. Pair a behavioral assertion with a settled rendered frame at the same size, camera and input. Check clipped edges and legibility against the actual background. Record revision, reproduction, outcome and any untested condition. A control tree alone cannot establish visual quality.
+5. Correct a broken invariant independently. If two arrangements both preserve the task, take the smallest remaining choice to the [live session](../Design.md#desk).
+
 } r_99NWECF19VKV94HQQ3G3ASMC4M
 
 Trail (@trail: 0, is #chapter, #instinct, #done) { r_Q46Z5FZHZFACPNSNPJP2GEDC1D
@@ -690,6 +766,23 @@ Here are the subjects wanted to create Trails for, from fields of knowledge to s
 - [ ] Translations of the Trails (Brazilian Portuguese, German, Mandarin, more later), AI-translated with the same meaning, links and structure. Keep `institute/trails/` as the English source of truth and give each language a mirror tree at `institute/translations/<language>/` (BCP 47 codes: `pt-BR`, `de`, `zh-Hans`) with exactly the same folders and file names, so every relative link, Import and Continue chain lands on the same node in the same language without rewriting, and languages never mix in one load. Readers choose a language with ordinary features: select that tree's root in the Sync Sand (for example `translations/pt-BR/ergon/Ergon.lingua`, titled like "Ergon — Português"). Translate whole files, trail by trail, with subagents: keep record headers, handles, Imports and link targets byte for byte; translate only titles, prose, link text and vocabulary definition strings; leave the format's predicates (`#chapter`, `#part-of`) in English; translate quotations as the translation's own while still citing the original edition; adapt examples only in the few lessons about English itself (French–English false friends, English metre and the sonnet, the Language trails taught through English). No system keeps the languages equal, only discipline: write in each language's root the English commit it was translated from, and to update, list with git the English files changed since that commit and retranslate those files. After each batch run the link and record-ID check and a structure check (same files, record IDs and link targets as English; about 30 lines of Python). Before starting, check in the code: whether the Sync Sand or the record store needs record IDs unique across everything one user loads (if so, derive per-language IDs deterministically and rewrite every reference); that the interface renders Chinese glyphs and wraps lines between characters, likely the only new Lince feature; and how the Sync Sand lists trail roots. Pilot one complete trail in pt-BR and open it in a real session, then do the rest of pt-BR, then German, then Mandarin last. The English trails are about 55 MB (about 14 million tokens), so each language is a large batch job.
 } r_Q46Z5FZHZFACPNSNPJP2GEDC1D
 
+Workspace (@workspace: 0) { r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ
+Workspace brings native tools and ordinary windows into the same editable space. A person can pin a control to the screen or place it in a room, move from a flat layout to a world at real scale and compare proposed changes with what exists. Keep the same objects, permissions and history across these views.
+
+Native parametric CAD should support reusable, connectable parts with dimensions, tolerances, materials and build instructions linked to Records. The long-term aim is to make physical form as editable as software. [Geist](../../crates/cell/GEIST.md#change-a-moving-scene-or-an-entire-site) covers how to observe, control and redesign those objects.
+
+- [ ] The way tiling is made should change, i want every window/castle/sand to have the bounds of it, the space it takes individually if let be in space without other things constraining it be noted. Then when in tiling mode the size of the tile is the maximum space that canvas item is allowed to take, this should be tied to resize. There are three things that set a mode of interaction and camera in canvas, 3d, tiling and focus that need to be thought of well in this refactor:
+    - 2d focused tiling
+    - 2d focused untiled
+    - 2d unfocused tiling
+    - 2d unfocused untiled
+    - 3d focused tiling
+    - 3d focused untiled
+    - 3d unfocused tiling
+    - 3d unfocused untiled
+    - 3d unfocused should make 3d mode have mouse movement control camera.
+} r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ
+
 Development scheme (@development-example: 0, #part-of @trail, #requires @philosophy-level-one, #contains @reading-state, #reading-scheme-for "scholazein/philosophy/Philosophy.lingua#r_00000000000000000000001001") { r_00000000000000000000004001
 An optional abstraction over the default Trail features: ordinary Records, Assertions, controls and Karma. No Trail depends on it; a Trail reads the same without it, and a reader who wants this way of tracking study imports it and binds their own Learner.
 
@@ -735,23 +828,6 @@ The answer the assessment question expects.
 Argument question points (@assessment-points: 0, #for @assessment-response) { r_00000000000000000000006004
 The authored condition sets this Record's quantity to five or zero. Repeated answers recompute the same quantity.
 } r_00000000000000000000006004
-
-Workspace (@workspace: 0) { r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ
-Workspace brings native tools and ordinary windows into the same editable space. A person can pin a control to the screen or place it in a room, move from a flat layout to a world at real scale and compare proposed changes with what exists. Keep the same objects, permissions and history across these views.
-
-Native parametric CAD should support reusable, connectable parts with dimensions, tolerances, materials and build instructions linked to Records. The long-term aim is to make physical form as editable as software. [Geist](../../crates/cell/GEIST.md#change-a-moving-scene-or-an-entire-site) covers how to observe, control and redesign those objects.
-
-- [ ] The way tiling is made should change, i want every window/castle/sand to have the bounds of it, the space it takes individually if let be in space without other things constraining it be noted. Then when in tiling mode the size of the tile is the maximum space that canvas item is allowed to take, this should be tied to resize. There are three things that set a mode of interaction and camera in canvas, 3d, tiling and focus that need to be thought of well in this refactor:
-    - 2d focused tiling
-    - 2d focused untiled
-    - 2d unfocused tiling
-    - 2d unfocused untiled
-    - 3d focused tiling
-    - 3d focused untiled
-    - 3d unfocused tiling
-    - 3d unfocused untiled
-    - 3d unfocused should make 3d mode have mouse movement control camera.
-} r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ
 
 Instinct handbook (@instinct-handbook: 0, is #chapter, #instinct, #learning-lince @instinct-areas, #learning-lince @instinct-automation, #learning-lince @instinct-creative, #learning-lince @instinct-disk, #learning-lince @instinct-files, #learning-lince @instinct-interface, #learning-lince @instinct-maintaining, #learning-lince @instinct-protein, #learning-lince @instinct-records, #learning-lince @instinct-sharing, #learning-lince @instinct-transfers, #learning-lince @instinct-welcome, #learning-lince @instinct-work, #part-of @tool) { r_0SMVW3VGREZ6TYYQ5PQVKD268A
 Begin with Welcome, Interface and Areas, then Records and Protein. Later chapters are optional. Every page is accessible directly. Suggested earlier ideas are links, never locks. Practice is disposable, and reading needs no database import.

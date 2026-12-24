@@ -4,7 +4,9 @@ Saving writes the file only if it still holds what was read. A file that changed
 
 Keys: Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+O opens, Ctrl+W closes the tab, Ctrl+Tab goes to the next tab. Ctrl+F finds, Ctrl+H replaces, Ctrl+G goes to a line, F3 and Shift+F3 go to the next and previous match, Ctrl+Shift+F searches the project's files on disk. Tab and Shift+Tab indent and outdent the selected lines. Ctrl+Z undoes, Ctrl+Y redoes.
 
-Language tools use programs installed on this machine; connecting is manual and downloads nothing. Open a file, then Language tools, and check the three fields of its language. Each is a JSON list: the executable, then its arguments. Use PATH names or full paths; "~", "$HOME", aliases and pipes are not expanded. [] disables a command. Connecting or running keeps the fields as that language's settings.
+Lingua files have built-in completion, checking and formatting. Type @ for Records, # for concepts or the start of a local variable or function. Ctrl+Space requests suggestions and Escape dismisses them. Ctrl+click an @reference to open its Record. Hover over a highlighted line to read the error. Checking never runs the script.
+
+External language tools use programs installed on this machine. Connecting is manual and downloads nothing. Open a file, then Language tools, and check the three fields of its language. Each is a JSON list: the executable, then its arguments. Use PATH names or full paths; "~", "$HOME", aliases and pipes are not expanded. [] disables a command. Connecting or running keeps the fields as that language's settings.
 
 Language | Server | Formatter | Linter
 Bash (.sh) | ["bash-language-server","start"] | ["shfmt"] | ["shellcheck","-"]

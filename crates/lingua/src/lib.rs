@@ -55,6 +55,99 @@ pub struct ProjectedRecord {
     pub assertions: Vec<ProjectedAssertion>,
 }
 
+impl ProjectedRecord {
+    pub fn command_source(&self) -> Result<Option<&str>, Diagnostic> {
+        let identity = self
+            .assertions
+            .iter()
+            .find(|a| a.identity)
+            .map(|a| a.predicate.as_str());
+        command_source(&self.body, identity)
+    }
+}
+
+const COMMAND_FENCES: [&str; 3] = ["```", "~~~", "````"];
+const COMMAND_BLOCK: &str = "lingua-command";
+const NO_EOL: &str = " no-eol";
+
+fn command_source<'a>(
+    body: &'a str,
+    identity: Option<&str>,
+) -> Result<Option<&'a str>, Diagnostic> {
+    if COMMAND_FENCES.iter().any(|fence| {
+        body.strip_prefix(fence)
+            .and_then(|rest| rest.split_once('\n'))
+            .is_some_and(|(info, _)| info.strip_suffix(NO_EOL).unwrap_or(info) == COMMAND_BLOCK)
+    }) {
+        return fenced_source(body, COMMAND_BLOCK).map(Some);
+    }
+    if identity == Some("command") {
+        return fenced_source(body, "lingua").map(Some);
+    }
+    Ok(None)
+}
+
+fn fenced_source<'a>(body: &'a str, language: &str) -> Result<&'a str, Diagnostic> {
+    let body = body.strip_suffix('\n').unwrap_or(body);
+    for fence in COMMAND_FENCES {
+        if let Some((info, content)) = body
+            .strip_prefix(fence)
+            .and_then(|s| s.split_once('\n'))
+            && let Some(code) = content.strip_suffix(fence)
+            && (code.is_empty() || code.ends_with('\n'))
+            && !code.contains(fence)
+        {
+            if info == language {
+                return Ok(code);
+            }
+            if info.strip_suffix(NO_EOL) == Some(language)
+                && let Some(source) = code.strip_suffix('\n')
+            {
+                return Ok(source);
+            }
+        }
+    }
+    Err(diagnostic(format!(
+        "A Command Record needs one fenced {language} code block"
+    )))
+}
+
+pub fn command_in_file(document: &Document) -> Result<Option<&str>, Diagnostic> {
+    let [Declaration::Record(record)] = document.declarations.as_slice() else {
+        return Ok(None);
+    };
+    let identity = record
+        .header
+        .rest
+        .iter()
+        .find_map(|field| match &field.field {
+            ast::RecordField::Identity(id) => Some(id.predicate.0.as_str()),
+            _ => None,
+        });
+    command_source(record.description.as_ref().map_or("", |d| &d.0), identity)
+}
+
+pub fn command_body(source: &str, assertions: &[ProjectedAssertion]) -> Result<String, Diagnostic> {
+    let language = if assertions
+        .iter()
+        .any(|a| a.identity && a.predicate == "command")
+    {
+        "lingua"
+    } else {
+        COMMAND_BLOCK
+    };
+    let fence = COMMAND_FENCES
+        .into_iter()
+        .find(|s| !source.contains(s))
+        .ok_or_else(|| diagnostic("Command source contains all supported code block delimiters"))?;
+    let (suffix, newline) = if source.is_empty() || source.ends_with('\n') {
+        ("", "")
+    } else {
+        (NO_EOL, "\n")
+    };
+    Ok(format!("{fence}{language}{suffix}\n{source}{newline}{fence}\n"))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProjectedAssertion {
     pub object_uri: Option<String>,
@@ -1189,6 +1282,11 @@ enum DescriptionBoundaries {
 }
 
 fn rewrite_description_boundaries(value: &str, mode: DescriptionBoundaries) -> Cow<'_, str> {
+    if (value.starts_with('`') || value.starts_with('~'))
+        && (fenced_source(value, "lingua").is_ok() || fenced_source(value, COMMAND_BLOCK).is_ok())
+    {
+        return Cow::Borrowed(value);
+    }
     let mut output = None::<String>;
     let mut copied = 0;
     let mut start = 0;
@@ -1457,6 +1555,54 @@ Karma home {
  }
 }
 "#;
+
+    #[test]
+    fn a_language_example_with_another_identity_needs_the_command_marker() {
+        let lesson = "Example (@example: 1, is #report) {\n~~~lingua\nprint(42);\n~~~\n}\n";
+        assert_eq!(command_in_file(&parse(lesson).unwrap()).unwrap(), None);
+        let program = lesson.replace("~~~lingua", "~~~lingua-command");
+        assert_eq!(
+            command_in_file(&parse(&program).unwrap()).unwrap(),
+            Some("print(42);\n")
+        );
+        let without_identity = program.replace(", is #report", "");
+        assert_eq!(
+            command_in_file(&parse(&without_identity).unwrap()).unwrap(),
+            Some("print(42);\n")
+        );
+        let malformed = program.replace("~~~\n}", "~~~\nextra text\n}");
+        assert!(command_in_file(&parse(&malformed).unwrap()).is_err());
+    }
+
+    #[test]
+    fn exporting_a_command_preserves_the_final_line_exactly() {
+        for source in ["print(1);", "print(1);\n", "print(1);\n\n", ""] {
+            let body = command_body(source, &[]).unwrap();
+            let file = format!("Script (@script: 0) {{\n{body}}}\n");
+            let doc = parse(&file).unwrap();
+            assert_eq!(command_in_file(&doc).unwrap(), Some(source));
+        }
+    }
+
+    #[test]
+    fn script_export_preserves_the_exact_identity_and_nested_source() {
+        let uid = "r_00000000000000000000000001";
+        let source = "Nested (@nested: 2) { r_00000000000000000000000002\nText.\n} r_00000000000000000000000002\nprint(head(@nested));\n";
+        for identity in ["", ", is #report", ", is #command"] {
+            let original = format!("Script (@script: 1{identity}) {{ {uid}\n}} {uid}\n");
+            let mut row = project(&parse(&original).unwrap())
+                .unwrap()
+                .records
+                .remove(0);
+            row.body = command_body(source, &row.assertions).unwrap();
+            let exported = render_record(&row).unwrap();
+            let doc = parse(&exported).unwrap();
+            assert_eq!(command_in_file(&doc).unwrap(), Some(source));
+            let records = project(&doc).unwrap().records;
+            assert_eq!(records, [row]);
+            assert_eq!(records[0].command_source().unwrap(), Some(source));
+        }
+    }
 
     #[test]
     fn hashes_use_fixed_width_lowercase_sha256() {

@@ -29,7 +29,9 @@ struct Session {
     formatting: bool,
 }
 
+#[derive(PartialEq)]
 pub(crate) struct Offer {
+    pub caret: Option<editor::Caret>,
     pub file: Arc<str>,
     pub revision: u64,
     pub items: Vec<Completion>,
@@ -48,9 +50,9 @@ pub(crate) struct State {
     fields: Cell<[NodeIdx; 3]>,
 }
 
-impl PartialEq for Offer {
-    fn eq(&self, o: &Offer) -> bool {
-        self.file == o.file && self.revision == o.revision && self.items == o.items
+impl Offer {
+    pub fn current(&self, doc: &Doc, item: lince_content::vocab::ItemId) -> bool {
+        doc.revision == self.revision && self.caret.is_none_or(|c| doc.caret(item) == Some(c))
     }
 }
 
@@ -346,9 +348,36 @@ fn ranges(edits: &[TextEdit]) -> Vec<(Range<usize>, String)> {
         .collect()
 }
 
+fn native(k: &Kept, t: &Target) -> crate::lingua::Assist {
+    crate::lingua::Assist {
+        doc: t.doc.clone(),
+        file: Some(t.file.clone()),
+        item: k.item,
+        offer: k.lang.offer,
+        message: k.lang.message,
+    }
+}
+
+pub(crate) fn attach_native(w: &mut World, k: &Rc<Kept>) {
+    if let Ok(t) = target(w, k)
+        && t.language == "lingua"
+    {
+        let assist = native(k, &t);
+        let k = k.clone();
+        assist.attach(w, move |w| {
+            w.get(k.lang.rev);
+            ready(&k, &t.key).is_err()
+        });
+    }
+}
+
 pub(crate) fn complete(w: &mut World, k: &Rc<Kept>) {
     let r = (|| -> Result<(), String> {
         let t = target(w, k)?;
+        if t.language == "lingua" && ready(k, &t.key).is_err() {
+            native(k, &t).complete(w, true);
+            return Ok(());
+        }
         ready(k, &t.key)?;
         let (text, revision) = text_of(&t)?;
         let at = t.doc.borrow().caret(k.item).map_or(0, |c| c.at) as u64;
@@ -379,6 +408,7 @@ pub(crate) fn complete(w: &mut World, k: &Rc<Kept>) {
                 w.set(
                     k.lang.offer,
                     Some(Rc::new(Offer {
+                        caret: None,
                         file,
                         revision,
                         items,
@@ -400,7 +430,10 @@ pub(crate) fn choose(w: &mut World, k: &Rc<Kept>, i: usize) {
     let Some(doc) = k.docs.doc(&offer.file) else {
         return;
     };
-    let (Some(item), true) = (offer.items.get(i), doc.borrow().revision == offer.revision) else {
+    if w.peek(k.active).flatten().as_ref() != Some(&offer.file) {
+        return;
+    }
+    let (Some(item), true) = (offer.items.get(i), offer.current(&doc.borrow(), k.item)) else {
         return message(w, k, "Completion expired; request it again");
     };
     editor::apply_edits(w, &doc, k.item, &ranges(&item.edits));
@@ -408,11 +441,45 @@ pub(crate) fn choose(w: &mut World, k: &Rc<Kept>, i: usize) {
     state::focus_editor(w, k);
 }
 
+fn lingua(
+    w: &mut World,
+    k: &Rc<Kept>,
+    t: &Target,
+    text: Arc<str>,
+    revision: u64,
+    format: bool,
+) -> Result<(), String> {
+    request(
+        w,
+        k,
+        t,
+        revision,
+        IdeRun::Lingua {
+            text,
+            format,
+            file: true,
+        },
+        "Checking Lingua…",
+        |w, k, doc, state| {
+            let report = state
+                .reply()
+                .and_then(|r| r.get::<crate::runs::LinguaReport>())
+                .ok_or("Missing Lingua result")?;
+            let result = crate::command::apply(w, doc, k.item, report);
+            message(w, k, &result);
+            Ok(())
+        },
+    )
+}
+
 pub(crate) fn format(w: &mut World, k: &Rc<Kept>, command_only: bool) {
     const APPLIED: &str = "Applied to buffer · Save writes it to disk · Undo restores it";
     let r = (|| -> Result<(), String> {
         let t = target(w, k)?;
         let (text, revision) = text_of(&t)?;
+        if t.language == "lingua" && !command_only && ready(k, &t.key) != Ok(true) {
+            return lingua(w, k, &t, text, revision, true);
+        }
         if !command_only && ready(k, &t.key) == Ok(true) {
             let run = IdeRun::Format {
                 file: t.file.clone(),
@@ -486,6 +553,9 @@ pub(crate) fn lint(w: &mut World, k: &Rc<Kept>) {
         let t = target(w, k)?;
         let (text, revision) = text_of(&t)?;
         let tools = commands(w, k, t.language)?;
+        if t.language == "lingua" && tools.linter.is_empty() {
+            return lingua(w, k, &t, text, revision, false);
+        }
         if tools.linter.is_empty() {
             return Err("No linter is configured for this file's language".to_string());
         }
@@ -645,12 +715,19 @@ pub(crate) fn offer_bar(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
         let Some(offer) = w.get(k1.lang.offer) else {
             return;
         };
-        let row = w.node(
-            parent,
-            NodeKind::Box,
-            LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).clip(),
-            Visual::NONE,
-        );
+        if w.get(k1.active).as_ref() != Some(&offer.file) {
+            return;
+        }
+        let row = if offer.caret.is_some() {
+            look::wrap_row(w, parent)
+        } else {
+            w.node(
+                parent,
+                NodeKind::Box,
+                LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).clip(),
+                Visual::NONE,
+            )
+        };
         look::label(w, row, SMALL, MUTED, "Complete with:");
         for (i, c) in offer.items.iter().take(MAX_OFFERED).enumerate() {
             let k2 = k1.clone();

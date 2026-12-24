@@ -199,7 +199,11 @@ const FIND_FIELDS: [&str; 7] = [
     "estimate_min",
 ];
 
-async fn records(engine: &engine::Engine, filter: &J, fields: &[&str]) -> Result<Vec<J>, String> {
+pub(super) async fn records(
+    engine: &engine::Engine,
+    filter: &J,
+    fields: &[&str],
+) -> Result<Vec<J>, String> {
     let mut asked = vec!["uid", "head"];
     for f in fields {
         if !asked.contains(f) {

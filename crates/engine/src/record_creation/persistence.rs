@@ -30,7 +30,7 @@ impl Engine {
         actor: Option<String>,
         now: DateTime<Utc>,
     ) -> Result<ActionOutcome, EngineError> {
-        self.create_record_draft_kind(draft, RecordKind::Plain, actor, now)
+        self.create_record_draft_kind(draft, RecordKind::Plain, None, actor, now)
             .await
     }
 
@@ -38,13 +38,17 @@ impl Engine {
         &self,
         mut draft: Draft,
         kind: RecordKind,
+        language: Option<crate::commands::Language>,
         actor: Option<String>,
         now: DateTime<Utc>,
     ) -> Result<ActionOutcome, EngineError> {
         let actor_uid = actor.as_deref();
         self.require_permission(actor_uid, "record:create").await?;
         let quantity = draft.validate()?;
-        let payload = to_string(&(kind, &draft))?;
+        let payload = match language {
+            Some(language) => to_string(&(kind, &draft, language))?,
+            None => to_string(&(kind, &draft))?,
+        };
         let family = self
             .resolve_draft_assertions(&mut draft.assertions, actor_uid)
             .await?;
@@ -136,6 +140,15 @@ impl Engine {
             }
         }
         set_extension_on(&mut tx, &draft.uid, "work", &draft.work).await?;
+        if let Some(language) = language {
+            set_extension_on(
+                &mut tx,
+                &draft.uid,
+                crate::commands::LANGUAGE_NAMESPACE,
+                &json!({ "language": language, "synced": true }),
+            )
+            .await?;
+        }
         let fact = append_one_in_transaction(
             &mut tx,
             NewFact {

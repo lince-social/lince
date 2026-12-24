@@ -16,7 +16,10 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::Ordering::{Acquire, Release},
+        atomic::{
+            AtomicBool,
+            Ordering::{Acquire, Release},
+        },
         mpsc::{SyncSender, sync_channel},
     },
     thread,
@@ -47,11 +50,27 @@ struct Host {
 
 struct Active {
     command: String,
-    handle: Arc<TerminalHandle>,
+    process: Process,
     journal: Arc<Mutex<File>>,
-    pid: Option<u32>,
     stopped: Option<String>,
-    input: SyncSender<Vec<u8>>,
+}
+
+enum Process {
+    Bash {
+        handle: Arc<TerminalHandle>,
+        pid: Option<u32>,
+        input: SyncSender<Vec<u8>>,
+    },
+    Lingua(Arc<AtomicBool>),
+}
+
+impl Active {
+    fn stop(&self) {
+        match &self.process {
+            Process::Bash { handle, pid, .. } => stop(handle, *pid),
+            Process::Lingua(cancel) => cancel.store(true, Release),
+        }
+    }
 }
 
 impl Default for CommandHost {
@@ -65,7 +84,7 @@ impl CommandHost {
         if let Ok(mut runs) = self.0.runs.lock() {
             for active in runs.values_mut() {
                 active.stopped = Some("Stopped when Lince closed".into());
-                stop(&active.handle, active.pid);
+                active.stop();
             }
         }
         for _ in 0..40 {
@@ -106,6 +125,7 @@ impl CommandHost {
         if !nucleus::valid_uid(command, "r") {
             return Err("Invalid Command identity".into());
         }
+        let mut source = None;
         if matches!(request, Request::Run { .. }) {
             let record = store::records::get(&engine.store.pool, command)
                 .await
@@ -114,14 +134,28 @@ impl CommandHost {
             if record.kind != "command" {
                 return Err("Choose a Command Record".into());
             }
+            match engine::commands::Language::for_record(&engine.store, command)
+                .await
+                .map_err(|e| e.to_string())?
+            {
+                engine::commands::Language::Bash => {}
+                engine::commands::Language::Lingua => {
+                    source = Some(engine.store.clone());
+                }
+            }
         }
         let host = self.clone();
-        tokio::task::spawn_blocking(move || host.handle(request))
+        tokio::task::spawn_blocking(move || host.dispatch(request, source))
             .await
             .map_err(|error| error.to_string())?
     }
 
+    #[cfg(test)]
     fn handle(&self, request: Request) -> Result<Response, String> {
+        self.dispatch(request, None)
+    }
+
+    fn dispatch(&self, request: Request, source: Option<store::Store>) -> Result<Response, String> {
         if self.0.root.as_os_str().is_empty() {
             return Err("The Lince data directory is unavailable".into());
         }
@@ -130,7 +164,7 @@ impl CommandHost {
                 command,
                 script,
                 cwd,
-            } => self.start(command, script, &cwd),
+            } => self.start(command, script, &cwd, source),
             Request::History { command } => {
                 self.prune(&command)?;
                 Ok(Response::History {
@@ -179,7 +213,10 @@ impl CommandHost {
                     .get(&run)
                     .filter(|active| active.command == command)
                     .ok_or("The command has finished")?;
-                if active.input.try_send(bytes).is_err() {
+                let Process::Bash { input, .. } = &active.process else {
+                    return Err("Lingua Commands do not read terminal input".into());
+                };
+                if input.try_send(bytes).is_err() {
                     return Err("Command input is busy or closed".into());
                 }
                 Ok(Response::Ok)
@@ -213,7 +250,7 @@ impl CommandHost {
                     .filter(|active| active.command == command)
                     .ok_or("The command has finished")?;
                 active.stopped = Some("Stopped by user".into());
-                stop(&active.handle, active.pid);
+                active.stop();
                 Ok(Response::Ok)
             }
         }
@@ -229,14 +266,27 @@ impl CommandHost {
             .get(run)
             .filter(|active| active.command == command)
             .ok_or("The command has finished")?;
-        Ok((Arc::clone(&active.handle), Arc::clone(&active.journal)))
+        let Process::Bash { handle, .. } = &active.process else {
+            return Err("Lingua Commands do not have an interactive terminal".into());
+        };
+        Ok((Arc::clone(handle), Arc::clone(&active.journal)))
     }
 
-    fn start(&self, command: String, script: String, cwd: &str) -> Result<Response, String> {
+    fn start(
+        &self,
+        command: String,
+        script: String,
+        cwd: &str,
+        source: Option<store::Store>,
+    ) -> Result<Response, String> {
         if script.trim().is_empty() || script.len() > MAX_SCRIPT_BYTES || script.contains('\0') {
-            return Err("Enter a shell script of at most 65536 bytes".into());
+            return Err("Enter a script of at most 65536 bytes".into());
         }
-        let cwd = working_directory(cwd)?;
+        let cwd = if source.is_some() {
+            self.0.root.clone()
+        } else {
+            working_directory(cwd)?
+        };
         let mut runs = self.0.runs.lock().map_err(|error| error.to_string())?;
         if runs.len() >= MAX_ACTIVE_RUNS || runs.values().any(|active| active.command == command) {
             return Err(
@@ -255,6 +305,70 @@ impl CommandHost {
         };
         let path = journal::path(&self.0.root, &run.command, &run.id)?;
         let mut file = journal::create(&path, &run)?;
+        if let Some(store) = source {
+            let cancel = Arc::new(AtomicBool::new(false));
+            let journal = Arc::new(Mutex::new(file));
+            runs.insert(
+                run.id.clone(),
+                Active {
+                    command: run.command.clone(),
+                    journal: journal.clone(),
+                    process: Process::Lingua(cancel.clone()),
+                    stopped: None,
+                },
+            );
+            let host = Arc::downgrade(&self.0);
+            let changes = self.0.changes.clone();
+            let work = run.clone();
+            let spawned = thread::Builder::new()
+                .name(format!("lingua-{}", run.id))
+                .stack_size(8 * 1024 * 1024)
+                .spawn(move || {
+                    let command = work.command;
+                    let id = work.id;
+                    let owner = command.clone();
+                    let job = id.clone();
+                    let output = move |text: &str| {
+                        let bytes = text.replace("\n", "\r\n");
+                        {
+                            let mut file = journal.lock().map_err(|error| error.to_string())?;
+                            for part in bytes.as_bytes().chunks(OUTPUT_CHUNK_BYTES) {
+                                journal::append(
+                                    &mut file,
+                                    &Event::Output {
+                                        data_base64: BASE64.encode(part),
+                                    },
+                                )?;
+                            }
+                        }
+                        changes.notify(&owner, &job, false);
+                        Ok(())
+                    };
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        engine::commands::script::run(store, &work.script, cancel, output)
+                    }))
+                    .unwrap_or_else(|_| Err("Lingua evaluator stopped unexpectedly".into()));
+                    if let Some(host) = host.upgrade() {
+                        CommandHost(host).finish(
+                            &command,
+                            &id,
+                            Some(u32::from(result.is_err())),
+                            result.err(),
+                        );
+                    }
+                });
+            if let Err(error) = spawned {
+                drop(runs);
+                self.finish(&run.command, &run.id, None, Some(error.to_string()));
+                return Err(error.to_string());
+            }
+            drop(runs);
+            self.0.changes.notify(&run.command, &run.id, true);
+            return Ok(Response::Started { run });
+        }
+        #[cfg(unix)]
+        let shell = String::from("bash");
+        #[cfg(not(unix))]
         let shell = CommandBuilder::new_default_prog().get_shell();
         let command = shell_command(&shell, &run.script, &cwd);
         let spawned =
@@ -302,11 +416,13 @@ impl CommandHost {
             run.id.clone(),
             Active {
                 command: run.command.clone(),
-                handle: Arc::clone(&spawned.handle),
                 journal: Arc::clone(&journal),
-                pid,
+                process: Process::Bash {
+                    handle: Arc::clone(&spawned.handle),
+                    pid,
+                    input,
+                },
                 stopped: None,
-                input,
             },
         );
         let host = Arc::downgrade(&self.0);
@@ -329,33 +445,14 @@ impl CommandHost {
                 let result = child.wait();
                 spawned.handle.exited.store(true, Release);
                 let exit_code = result.as_ref().ok().map(|status| status.exit_code());
-                let mut error = error.or_else(|| result.err().map(|error| error.to_string()));
+                let error = error.or_else(|| result.err().map(|error| error.to_string()));
                 if let Some(host) = host.upgrade() {
-                    if let Ok(mut runs) = host.runs.lock() {
-                        if let Some(active) = runs.get_mut(&id) {
-                            error = active.stopped.take().or(error);
-                            if let Ok(mut file) = journal.lock() {
-                                let _ = journal::append(
-                                    &mut file,
-                                    &Event::Finished {
-                                        finished_ms: now(),
-                                        exit_code,
-                                        error,
-                                    },
-                                );
-                                let _ = file.sync_data();
-                            }
-                        }
-                        runs.remove(&id);
-                    }
-                    changes.notify(&command_uid, &id, true);
-                    let host = CommandHost(host);
-                    let _ = host.prune(&command_uid);
+                    CommandHost(host).finish(&command_uid, &id, exit_code, error);
                 }
             })
         {
             if let Some(active) = runs.remove(&run.id) {
-                stop(&active.handle, active.pid);
+                active.stop();
             }
             self.0.changes.notify(&run.command, &run.id, true);
             return Err(format!("Cannot monitor command: {error}"));
@@ -363,6 +460,30 @@ impl CommandHost {
         drop(runs);
         self.0.changes.notify(&run.command, &run.id, true);
         Ok(Response::Started { run })
+    }
+
+    fn finish(&self, command: &str, id: &str, exit_code: Option<u32>, error: Option<String>) {
+        if let Ok(mut runs) = self.0.runs.lock() {
+            if let Some(active) = runs.remove(id) {
+                if let Ok(mut file) = active.journal.lock() {
+                    let _ = journal::append(
+                        &mut file,
+                        &Event::Finished {
+                            finished_ms: now(),
+                            exit_code: if active.stopped.is_some() {
+                                None
+                            } else {
+                                exit_code
+                            },
+                            error: active.stopped.or(error),
+                        },
+                    );
+                    let _ = file.sync_data();
+                }
+            }
+        }
+        self.0.changes.notify(command, id, true);
+        let _ = self.prune(command);
     }
 
     fn history(&self, command: &str) -> Result<Vec<Run>, String> {
@@ -382,7 +503,7 @@ impl Drop for Host {
     fn drop(&mut self) {
         if let Ok(runs) = self.runs.get_mut() {
             for active in runs.values() {
-                stop(&active.handle, active.pid);
+                active.stop();
             }
         }
     }

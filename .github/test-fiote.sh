@@ -125,6 +125,7 @@ case "${1:-}" in
             --mount "type=bind,source=$PWD/fiote-out/$binary,target=/usr/local/bin/$binary,readonly" \
             --mount "type=bind,source=$PWD/$peer,target=/usr/local/bin/fiote-test-agent,readonly" \
             --mount "type=bind,source=$PWD/crates/interface/cases,target=/crates/interface/cases,readonly" \
+            --mount "type=bind,source=$PWD/crates/presentation-models/themes,target=/crates/presentation-models/themes,readonly" \
             --mount "type=bind,source=$PWD/institute/trails/design/evidence/fiote,target=/review,readonly" \
             --mount "type=bind,source=$PWD/fiote-out/fiote-cases.json,target=/logic.json,readonly" \
             --mount "type=bind,source=$PWD/fiote-pictures,target=/pictures" \

@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,6 +12,25 @@ from unittest.mock import patch
 import attempt
 import round_status
 import verify
+
+
+class DrawingTests(unittest.TestCase):
+    def test_generated_voice_checks_match_the_four_rendered_presets(self):
+        # Use the mounted button measurements independently of the generator's
+        # formula. Exercise the actual case generation before starting a driver.
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            subprocess.run([sys.executable, "-B", verify.HERE / "review.py", out], check=True)
+            for preset, observed in (("dark", 30), ("light", 30), ("moss", 32.3), ("pink", 34.9)):
+                case = (out / f"instructions-{preset}.case").read_text().splitlines()
+                for name in ("Check microphone (3 seconds)", "Download Speech model"):
+                    with self.subTest(preset=preset, button=name):
+                        prefix = f'expect button "{name}" in "Fiote Castle" height '
+                        checks = [line.removeprefix(prefix) for line in case if line.startswith(prefix)]
+                        self.assertEqual(len(checks), 1)
+                        height, tolerance = checks[0].split(" within ")
+                        self.assertLessEqual(float(tolerance), 0.5)
+                        self.assertAlmostEqual(float(height), observed, delta=float(tolerance))
 
 
 class ReportTests(unittest.TestCase):

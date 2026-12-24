@@ -154,6 +154,47 @@ wait gone group "Edit panel"
 wait rest
 expect group "Fiote Castle" width 420 within 2
 expect group "Fiote Castle" height 520 within 2'''
+# The default preset stacks the name and availability with 2 px above
+# and below. Press and release one pixel above the last row's lower edge.
+recipient_height = (14 + 13) * 1.2 + 2 * 2
+write("narrow-recipient", f'''case narrow_recipient
+tags fiote
+output 2000x1100
+timeout 90
+patience 12
+provider scripted
+place "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+{narrow}
+click field "Message" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+type "Keep this draft"
+click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To" focused
+click button "To" in "Fiote Castle"
+wait gone button "Automatic" in "To"
+click button "To" in "Fiote Castle"
+wait for button "Automatic" in "To" focused
+key Tab
+key Tab
+wait for button "Lince Fiote" in "To" focused
+expect button "Lince Fiote" in "To" inside
+expect button "Lince Fiote" in "To" painted
+expect button "Lince Fiote" in "To" height {recipient_height} within 0.5
+snapshot "last"
+drag button "Lince Fiote" in "To" from 80 {recipient_height - 1} to 80 {recipient_height - 1}
+wait for button "Lince Fiote" in "To" checked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote Castle" focused
+key Tab
+expect button "Add to message" in "Fiote Castle" focused
+key Tab
+expect field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "Keep this draft"
+expect button "To" in "Fiote Castle" value "Lince Fiote"
+snapshot "returned"
+''')
 chat = insert(chat, 'wait for button "Thread 1*" in "Fiote Castle"', narrow)
 write("narrow-chat", chat + '''click button "Thread menu" in "Fiote Castle"
 click button "Thread details" in "Thread menu"

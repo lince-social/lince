@@ -18,6 +18,8 @@ use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::{FileMode, FileScope, Mods, PopupSide, layer};
 use lince_content::world::{FieldBinding, World};
+use lince_controls::look::{self, copyable_output};
+use lince_controls::popup::{self, PopupDef};
 use serde_json::Value as J;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -36,7 +38,7 @@ const READABLE: f32 = 720.0;
 const FACE: f32 = 28.0;
 
 /// How message bodies look.
-fn look(w: &World) -> MdLook {
+fn markdown_look(w: &World) -> MdLook {
     MdLook {
         body: kit::text(16.0, kit::INK),
         mono: TextStyle {
@@ -709,7 +711,7 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
         if s.single && !s.ids(w, r, s.f.transcript).is_empty() {
             return;
         }
-        let look = look(w);
+        let look = markdown_look(w);
         let cut: Rc<RefCell<Arc<str>>> = Rc::default();
         let job: Rc<Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
         let c = cut.clone();

@@ -1,22 +1,13 @@
 How Ailuros gets built (@ailuros-delivery: 0, #part-of @ailuros-engineering) { r_8C5733GSVHY0AGQS2EKCNS9HYX
-Every checkbox in these pages is one feature that Lince must have. This page fixes what a mark means, who sets it and the order of work. Where another page states a different order, this page wins.
-
-[Commodity](Commodity.lingua) and [Custom](Custom.lingua) are built as one body of work. Their checkboxes form a single list. Neither page is started, finished or tested before the other.
-
-## Two passes
-
-1. **Code.** Write every checkbox until none is left unmarked. Compile nothing and run nothing.
-2. **Validate.** Build on GitHub Actions, run the tests, repair what fails and mark what passes, until every checkbox has passed.
-
-The second pass does not begin while one checkbox is unmarked. No feature is tested early. No checkbox is left for later.
+The [Final plan](../final/Ailuros.md) tracks outstanding work. This record defines how the [verification map](../../../crates/interface/verification/ailuros.json) and the source pages count a result. [Commodity](Commodity.lingua) and [Custom](Custom.lingua) share one inventory and one validation round.
 
 ## What a mark means
 
 | Mark | State | True only when |
 | --- | --- | --- |
 | `- [ ]` | Not coded | Some part of the checkbox is missing, partial or unreachable from the installed app. It also stays here until someone has read the code against the five rules below. |
-| `- [/]` | Coded | Every sentence of the checkbox is written and correct on reading. A builder reaches it in the installed app. Its test is written. Nothing has been run. |
-| `- [x]` | Validated | Its test ran on a binary that GitHub Actions built from `main`, and passed. |
+| `- [/]` | Coded | Every sentence of the checkbox is written and correct on reading. A builder reaches it in the installed app. Its test exists. Required evidence is still missing or a check failed. |
+| `- [x]` | Validated | Every required check passed on the same revision built by GitHub Actions from `main`. |
 
 There is no other state. Half a checkbox is `[ ]`.
 
@@ -30,9 +21,9 @@ A checkbox is coded only when all five rules hold.
 - **Tested.** A test with the name the plan gives it follows the route a builder takes and compares against an answer obtained independently. The test must be able to fail. A value compared with itself proves nothing.
 - **Read by another.** Whoever wrote the code never marks it.
 
-## Who owns what
+## Page and crate ownership
 
-A checkbox belongs to the owner of its page. An owner writes its own checkboxes and no others.
+Each page identifies the part of the application responsible for the feature.
 
 | Owner | Pages | Crates |
 | --- | --- | --- |
@@ -43,58 +34,11 @@ A checkbox belongs to the owner of its page. An owner writes its own checkboxes 
 | Devices | [03](03-bench.lingua), [14](14-firmware.lingua), [15](15-computing.lingua), [16](16-sensing.lingua), [18](18-control.lingua), [23](23-silicon.lingua) | `lince-ailuros`, `lince-firmware-build`, `lince-av`, `lince-hand-input`, `lince-worker` and the Ailuros parts of `engine` and `lince-life` |
 | App | [Ailuros](Ailuros.lingua), [Authoring](Authoring.lingua), [Workbench](Workbench.lingua), [Commodity](Commodity.lingua), [Custom](Custom.lingua), [Performance](Performance.lingua), [Verification](Verification.lingua) | `lince-interface`, `lince-files`, `lince-ide` |
 
-The control a checkbox asks for belongs to the owner of that checkbox. Write it in a module of its own inside `lince-interface`. Only the App owner edits the files that register screens, cases and the shared selection, and adds a line there when another owner asks.
-
-When a checkbox needs a change in another owner's crate, that owner makes the change. A crate the table leaves out follows the checkbox that touches it.
-
-One manager directs the owners, reads their work and sets every mark. The manager writes no feature. An owner with many checkboxes may be shared between agents by page, never within a page.
-
-## Pass one: code
-
-1. Each owner first reads the uncommitted work in its crates. Finish it one checkbox at a time or revert it.
-2. Take the numbered pages in order, then the named pages. Take the checkboxes of a page from top to bottom, one at a time.
-3. Read the checkbox, its page and the code that exists. Write what is missing: the model, the control in the app, saving and reopening, each refusal, and the test.
-4. Hand the checkbox to the manager with three facts: how a builder reaches it, where the code is and the name of its test.
-5. The manager reads the code against the checkbox, sentence by sentence. When all five rules hold, the manager changes `[ ]` to `[/]` and commits that one checkbox. Otherwise the checkbox goes back with what is missing.
-
-Run no `cargo build`, `cargo check` or `cargo test` and no interface driver, on this machine or on GitHub. Mark every commit `[skip ci]`.
-
-The pass ends when no `- [ ]` remains in these pages.
-
-A checkbox that cannot be coded as written stays unmarked. Never drop it, shrink it or mark it to move on. The manager stops and asks the person who owns the plan.
-
-## Pass two: validate
-
-Repeat this cycle.
-
-1. Push `main` and start the Ailuros workflow on GitHub Actions. Its groups build and test in parallel.
-2. Download the binaries and logs of that run.
-3. Run here what GitHub cannot: the painted interface checks, which need a real GPU, and the comparisons with KiCad, ngspice and the Rust target tools. Use the downloaded binaries.
-4. Find the test of each checkbox in the results. Where it passed, the manager marks `[x]`. Where it failed or did not run, the mark stays `[/]`.
-5. Repair each failure in the feature. Change a test only where the test contradicts the plan, and say why in the commit.
-6. Where a failure shows that a checkbox was never whole, the manager sets it back to `[ ]`. Its owner codes it before anything else.
-
-The marks follow the latest run alone. A checkbox that passed before and fails now returns to `[/]`.
-
-The pass ends when one single run leaves every checkbox at `[x]`.
-
-## Keep main in order
-
-- All work lands on `main`. Keep no branch and no worktree.
-- Other people push to `main`. Pull and merge before every push.
-- In pass one a commit carries one checkbox. Its message names the page and the first words of the checkbox, then the three facts from step 4.
-- A commit that sets `[x]` names the Actions run that proved it.
-- In pass two, run every cargo command inside the nix shell that `AGENTS.md` describes.
-
 ## Count the work
 
-Count three patterns at the start of a line, over the `.lingua` files of this folder.
+Keep the 365 source items on their original pages. The [verification rules](Verification.lingua) tie them to tests, cases and independent expectations. A missing or failed result reopens the corresponding mark. A missing implementation returns it to the uncoded state. A commit that validates an item names the Actions run that proved it.
 
-| Pattern | Meaning | Where it must go |
-| --- | --- | --- |
-| `- [ ]` | Not coded | Zero ends pass one. |
-| `- [/]` | Coded, not validated | Zero ends pass two. |
-| `- [x]` | Validated | Equal to the total at the end. |
+Count three patterns at the start of a line, over the `.lingua` files of this folder.
 
 ```bash
 cat institute/trails/ailuros/*.lingua | grep -c '^- \[ \]'
@@ -109,8 +53,4 @@ The total never changes without the person who owns the plan. Adding, removing o
 - **Physical trials.** Anything that needs real hardware, a workshop, a recorded reference machine or a second person is listed in [trials](Trials.lingua). No agent can close it. Where a checkbox mentions a measurement, the checkbox covers the software that stores it, compares it and refuses on it.
 - **Later phases.** [Photonics](24-photonics.lingua) and [Dynamicware](25-scale.lingua) carry no implementation obligations.
 - **Two closing statements.** The last two statements under [What counts as finished](Ailuros.lingua) need other people and real hardware. They wait in [trials](Trials.lingua).
-
-## Where this starts
-
-On 17 December 2026 every mark was cleared. About 100,000 lines of library code existed and 25 checkboxes had passed their tests. None of it had been read against the five rules, and most of the controls were missing from the app. Pass one therefore reads the existing code before it writes new code. The history of these files keeps the earlier marks.
 } r_8C5733GSVHY0AGQS2EKCNS9HYX

@@ -33,11 +33,7 @@ Capture the same sample and camera before and after a change. Compare row baseli
 
 ### Physical display checks in Park
 
-Park comes last, only when the owner explicitly requests it. Reserve the reference laptop for one measurement at a time at 1920 × 1080 and 60 Hz. Use the [Final checklist and limits](Final.md#park) and the [display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing). The Niri rehearsals leave physical presentation unmeasured.
-
-- [ ] Compare paired motion, live controls and view changes. Count distinct on-time frames, total and additional Stage CPU time, and the delay from each scripted press to the changed scene.
-- [ ] Time generated media from capture to presentation, cached previews from submission to display and Keep result from press to visible confirmation. Check ordered effects even with a stalled or hidden preview.
-- [ ] Measure resident and GPU memory across repeated opens and closes. Compare idle wakes with and without 1,000 scheduled greetings and verify that closing the view releases its resources.
+The [Park plan](../final/Park.md#park) owns the physical checks for controls and motion, media and previews, and resource release. Run them last, only at the owner’s explicit request. The [display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) measures physical presentation separately from the Niri rehearsals.
 } r_67ZFPE0BZTHETH4BBSCA4FKP8Z
 
 What was inspected (@design-evidence: 0) { r_6G7PRSJEGTYXXJ4X55YM626VCJ

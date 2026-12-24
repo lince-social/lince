@@ -166,6 +166,6 @@ python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite \
   --revision "$revision" --contract 02 --output target/geist-contract-02
 ```
 
-For reference hardware, use the optimized bundle from the **acceptance** run. Follow the [download and timing instructions](GEIST-ACCEPTANCE.md#repeat-the-checks) and verify the revision and hashes before use. Reserve the PC for one performance measurement at a time. The [Final checklist](../../institute/trails/design/Final.md#park) tracks the deferred Park measurements. The private preview and the offscreen GPU checks work in Niri.
+For reference hardware, use the optimized bundle from the **acceptance** run. Follow the [download and timing instructions](GEIST-ACCEPTANCE.md#repeat-the-checks) and verify the revision and hashes before use. Reserve the PC for one performance measurement at a time. The [Final checklist](../../institute/trails/final/Park.md#park) tracks the deferred Park measurements. The private preview and the offscreen GPU checks work in Niri.
 
 Each run uses temporary HOME and XDG directories. Inspect the logs and report. Replace `02` with a group number or use `16` to run all 27 cases. This local invocation cannot certify the complete owner inventory. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings. See the [verification record](GEIST-ACCEPTANCE.md) for completed points.

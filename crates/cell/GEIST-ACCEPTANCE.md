@@ -180,7 +180,7 @@ The first host run used release tar SHA-256 `7f680bbe784453e34897a01c53019d49e73
 
 ## Deferred Park measurements
 
-The Niri run left physical display timing and compositor resource use unmeasured. The [Final checklist](../../institute/trails/design/Final.md#park) tracks those three checks and their limits. The Workspace results and accepted exceptions below stand independently.
+The Niri run left physical display timing and compositor resource use unmeasured. The [Final checklist](../../institute/trails/final/Park.md#park) tracks those three checks and their limits. The Workspace results and accepted exceptions below stand independently.
 
 ## Workspace reference
 

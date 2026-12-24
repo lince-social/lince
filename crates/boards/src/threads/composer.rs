@@ -1083,7 +1083,7 @@ pub(super) mod single {
     pub fn field_text() -> TextStyle {
         TextStyle {
             line_height: look::LINE_HEIGHT,
-            ..crate::kit::text(kit::LEAD, crate::kit::INK)
+            ..crate::kit::text(crate::kit::LEAD, crate::kit::INK)
         }
     }
 

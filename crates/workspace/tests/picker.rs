@@ -488,9 +488,54 @@ fn fp_without_the_programs_listing_the_picker_says_so_and_cancels() {
     let (mut rig, _ws, heard) = start(None);
     let p = ask(&mut rig, FileMode::Read, FileScope::File);
     assert_eq!(rig.value(Role::Label, picker::STATUS), picker::NO_FOLDERS);
+    let open = rig.find(Role::Button, "Open");
+    assert!(rig.d.c.w.rows.semantics[&open].disabled);
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.value(Role::Label, picker::STATUS), picker::NO_FOLDERS);
+    assert!(rig.picked.is_empty());
     rig.key(keysym::ESCAPE, Mods(0));
     assert_eq!(rig.picker_closed, [p]);
     assert_eq!(heard.borrow().len(), 1);
+}
+
+#[test]
+fn fp_create_confirms_only_in_the_current_successfully_listed_folder() {
+    let (mut rig, ws, _) = start(Some(tree(3)));
+    let p = ask(&mut rig, FileMode::Create, FileScope::File);
+    let st = ws.picker_state(&rig.d.c.w, p).expect("open");
+    let field = st.name_field.get().expect("a name field");
+    let save = rig.find(Role::Button, "Save");
+    assert!(!rig.d.c.w.rows.semantics[&save].disabled);
+    rig.w().set_field_text(field, "draft.md");
+
+    // A confirmation already in the same batch must not use the previous directory.
+    picker::go(rig.w(), &st, PathBuf::from("/missing"), None);
+    picker::choose(rig.w(), &st);
+    rig.pump();
+    assert!(rig.picked.is_empty() && rig.shown(p));
+    assert!(rig.d.c.w.rows.semantics[&save].disabled);
+    rig.focus(field);
+    rig.press(keysym::RETURN);
+    assert!(rig.picked.is_empty() && rig.shown(p));
+    assert_eq!(
+        rig.value(Role::Label, picker::STATUS),
+        "This folder cannot be opened: No such folder"
+    );
+
+    let docs = PathBuf::from(HOME).join("Documents");
+    picker::go(rig.w(), &st, docs.clone(), None);
+    rig.pump();
+    assert!(!rig.d.c.w.rows.semantics[&save].disabled);
+    rig.w().set_field_text(field, "report.pdf");
+    rig.focus(field);
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.value(Role::Label, picker::STATUS), picker::NAME_TAKEN);
+    assert!(rig.picked.is_empty() && rig.shown(p));
+    rig.w().set_field_text(field, "draft.md");
+    rig.focus(field);
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.picked, [(p, vec![docs.join("draft.md")])]);
+    assert!(!rig.shown(p));
 }
 
 /// A picker asked for a file to create (`FileMode::Create`, Content's C-121): it says so and

@@ -246,6 +246,8 @@ pub struct PickerState {
     key: Key,
     /// The folder shown.
     pub dir: Signal<Option<PathBuf>>,
+    /// The current folder has been listed successfully and can accept a confirmation.
+    listing_ready: Signal<bool>,
     listing: RefCell<Listing>,
     /// The new file's name field (`FileMode::Create`).
     pub name_field: Cell<Option<NodeIdx>>,
@@ -283,6 +285,7 @@ impl PickerState {
             model,
             key,
             dir: w.signal(None),
+            listing_ready: w.signal(false),
             listing: RefCell::new(Listing::default()),
             name_field: Cell::new(None),
             generation: w.signal(0),
@@ -513,6 +516,7 @@ fn run(
     if let Some(j) = st.job.take() {
         w.cancel_job(j);
     }
+    w.set(st.listing_ready, false);
     w.set(st.status, Arc::from(look::tr(look::Tr::Loading)));
     let s = st.clone();
     let id = w.job(work, move |w, l: Listed| {
@@ -528,6 +532,7 @@ fn run(
 
 /// A listing arrived: the folder, its entries and the status line.
 fn shown_listing(w: &mut World, st: &Rc<PickerState>, l: Listed, select: Option<Arc<str>>) {
+    let ready = l.entries.is_ok();
     if let Some(p) = l.places {
         w.set(st.places, p);
     }
@@ -547,6 +552,7 @@ fn shown_listing(w: &mut World, st: &Rc<PickerState>, l: Listed, select: Option<
     w.set(st.dir, Some(l.dir));
     st.restart_type_ahead();
     refilter(w, st, select);
+    w.set(st.listing_ready, ready);
 }
 
 /// Recomputes which entries show (names starting with a dot only while hidden files show), keeps
@@ -628,6 +634,10 @@ fn up(w: &mut World, st: &Rc<PickerState>) {
 /// The confirm: hands the Stage what is chosen (right after the user's click or Return, which the
 /// Stage saw on the picker) and closes. Nothing chosen yet (File scope): the status says so.
 pub fn choose(w: &mut World, st: &Rc<PickerState>) {
+    // Return and a second click in the same turn can precede the button's next effect.
+    if st.closed.get() || w.peek(st.listing_ready) != Some(true) {
+        return;
+    }
     if st.ask.mode == FileMode::Create {
         choose_new(w, st);
         return;
@@ -749,8 +759,7 @@ fn list_key(w: &mut World, st: &Rc<PickerState>, ks: u32, mods: Mods, repeat: bo
             if !repeat {
                 match sel {
                     Some(i) => activate(w, st, i),
-                    None if st.ask.scope == FileScope::Folder => choose(w, st),
-                    None => w.set(st.status, Arc::from(CHOOSE_FILE)),
+                    None => choose(w, st),
                 }
             }
             return true;
@@ -1147,10 +1156,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     w.rows.handlers.entry(confirm).or_default().pick = true;
     let s = st.clone();
     w.effect(move |w| {
-        w.get(s.generation);
-        w.get(s.selected);
-        w.get(s.dir);
-        let can = w.untrack(|w| s.choice(w)).is_some();
+        // Confirmation also validates a typed name or explains a missing selection.
+        let can = w.get(s.listing_ready);
         w.set_visual(
             confirm,
             if can {

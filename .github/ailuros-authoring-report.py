@@ -7,6 +7,7 @@ import argparse
 import collections
 import json
 import math
+import os
 import re
 import statistics
 from pathlib import Path
@@ -91,7 +92,9 @@ def operations(row, warm, measured, label):
 
 def check_profile(row, machine, directories, label):
     directory = row["directory"]
-    require(isinstance(directory, str) and directory.strip() and directory not in directories,
+    require(isinstance(directory, str) and directory.strip(), f"{label}: missing profile")
+    directory = os.path.normpath(directory)
+    require(directory not in (".", "/", "//") and directory not in directories,
             f"{label}: missing or reused profile")
     directories.add(directory)
     build = row["measurement"]
@@ -230,6 +233,22 @@ def totals(attempt, number, measured):
     return review
 
 
+def review_series(attempts, flagged):
+    operations = {key.rsplit("/", 1)[0] for key in flagged}
+    series = []
+    for attempt in attempts:
+        comparison = attempt["comparison"]
+        costs = {key: {side: attempt[side]["authoring"]["costs"][key]["median"]
+                       for side in VERSIONS}
+                 for key in sorted(attempt["candidate"]["authoring"]["costs"])
+                 if key.rsplit("/", 1)[0] in operations}
+        series.append(dict(attempt=attempt["attempt"], state=comparison["state"],
+                           noise=comparison["repeat"], alerts=comparison["review"],
+                           above_ten_percent=comparison["authoring"]["above_ten_percent"],
+                           medians=costs))
+    return series
+
+
 def verify(report, root, temperature, instrumented):
     revision, candidate = program(root / "program.log")
     previous, baseline = program(root / "baseline.log")
@@ -304,17 +323,24 @@ def verify(report, root, temperature, instrumented):
                 costs_per_run=len(current), comparison=last["state"], review=issues,
                 repeated_alerts=sorted(k for k, count in alerts.items() if count > 1),
                 outstanding=last["authoring"]["above_ten_percent"],
+                series=review_series(paired["attempts"], issues + last["authoring"]["above_ten_percent"]),
                 reference=report["cost"]["state"])
 
 
 def qualify(report, result):
     temperature = result["temperature"]
-    require(report["cases"][0]["passed"] and report["passed"] == 1 and report["failed"] == 0
-            and result["comparison"] == "compared", f"{temperature}: failed comparison")
-    require(not result["review"] and not result["repeated_alerts"],
-            f"{temperature}: repeated ten percent changes require investigation")
-    require(not result["outstanding"],
-            f"{temperature}: a final operation increase still needs confirmation")
+    reasons = []
+    if result["comparison"] != "compared":
+        if result.get("series"):
+            reasons.extend(result["series"][-1]["noise"])
+        reasons.append(f"comparison state {result['comparison']}")
+    for label, keys in (("repeated increase", result["review"]),
+                        ("repeated alert", result["repeated_alerts"]),
+                        ("final increase", result["outstanding"])):
+        reasons.extend(f"{label} in {key}" for key in keys)
+    if not report["cases"][0]["passed"] or report["passed"] != 1 or report["failed"] != 0:
+        reasons.append("failed authoring case")
+    require(not reasons, f"{temperature}: " + ", ".join(reasons))
 
 
 if __name__ == "__main__":

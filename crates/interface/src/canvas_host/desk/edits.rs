@@ -432,6 +432,16 @@ fn fingerprint(scene: &Scene, id: Pid) -> blake3::Hash {
     if let Some(p) = scene.placements.get(&id) {
         hash.update(format!("{p:?}").as_bytes());
         for (key, value) in scene.settings_of(id) {
+            if kind(p) == Some(crate::demeter::KIND)
+                && key.as_ref() == crate::demeter::STATE_KEY
+                && let Setting::Text(raw) = value
+                && let Ok(mut state) = serde_json::from_str::<Value>(raw)
+                && serde_json::from_value::<crate::demeter::Tab>(state["tab"].clone()).is_ok()
+            {
+                state["tab"] = Value::Null;
+                hash.update(format!("{key:?}={state}").as_bytes());
+                continue;
+            }
             hash.update(format!("{key:?}={value:?}").as_bytes());
         }
     }

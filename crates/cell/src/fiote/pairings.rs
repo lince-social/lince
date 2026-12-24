@@ -292,7 +292,8 @@ impl Pairings {
         }
         if let Some(saved) = clients.get(&id) {
             self.start(engine, &id, saved);
-            self.live[&id].activity.record(event, true);
+            let live = &self.live[&id];
+            live.activity.record(event, live.error.is_none());
         } else {
             self.live.remove(&id);
         }

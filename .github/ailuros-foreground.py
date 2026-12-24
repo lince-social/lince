@@ -48,15 +48,20 @@ def check_machine(machine):
         and all(named(gpu) for gpu in machine["gpu"])
         and all(natural(machine.get(k)) and machine[k] > 0 for k in (
             "logical_cpus", "memory_kib", "backend_threads"))
+        and all(type(machine.get(k)) is bool for k in (
+            "measure", "heap_audit", "test_clock", "jemalloc", "placement_test", "instrumented"))
         and re.fullmatch(r"max|[1-9]\d*", str(machine.get("memory_allowance")))
+        and isinstance(machine.get("refresh"), dict)
         and machine.get("refresh", {}).get("offscreen") is True
+        and machine["refresh"].get("period_ns") == PERIOD_NS
         and isinstance(machine.get("worker_limits"), dict) and machine["worker_limits"]
         and all(isinstance(limits, dict) and all(natural(limits.get(k)) and limits[k] > 0
                                                   for k in ("memory_bytes", "cores", "wall_ms", "max_inputs"))
                 for limits in machine["worker_limits"].values()),
         "incomplete machine, clock or worker record")
     recipe, = machine["inputs"]
-    require(recipe.get("display") == "1600x900" and recipe.get("scale") == 1.0
+    require(recipe.get("display") == "1600x900" and type(recipe.get("scale")) in (int, float)
+            and recipe["scale"] == 1.0
             and recipe.get("providers") == [], "unexpected or missing display, scale or providers")
 
 
@@ -190,6 +195,16 @@ def check_frames(entry, label, instrumented):
             f"{label}: press p95 is {p95 / 1e6} ms")
 
 
+def check_latency(row, entry, instrumented, label):
+    values = [p["ms"] for p in entry["frames"]["presses"]] if instrumented else []
+    rank = math.ceil(len(values) * 0.95) if values else None
+    require(row.get("latency_source") == "Stage press to presented feedback"
+            and row.get("latency_ms") == values and row.get("latency_rank") == rank
+            and "latency_p95_ms" in row
+            and row["latency_p95_ms"] == (sorted(values)[rank - 1] if values else None),
+            f"{label}: trial latency summary differs from presented presses")
+
+
 def check_totals(attempt, measured, label, accepted):
     """Rebuild summaries from both sets of raw samples, including retries."""
     metrics = ["elapsed_ms", "cpu_ms", "throughput", "peak_resident_kib"]
@@ -236,11 +251,14 @@ def paired_rows(case, machine, temp, instrumented, directories):
             for i, row in enumerate(series["runs"]):
                 label = f"{temp} attempt {n} {name} trial {i + 1}"
                 require(row["trial"] == i and row["version"] == name
+                        and len(attempt["order"][i]) == 2
                         and row["position"] == (i + side) % 2
                         and attempt["order"][i][row["position"]] == name,
                         f"{label}: missing or out of order")
+                require(isinstance(row.get("directory"), str) and row["directory"].strip(),
+                        f"{label}: missing profile")
                 profile = os.path.normpath(row["directory"])
-                require(profile not in (".", "/") and profile not in directories
+                require(profile not in (".", "/", "//") and profile not in directories
                         and row["cache_state"] == "populated", f"{label}: reused or cold profile")
                 directories.add(profile)
                 m = row["measurement"]
@@ -260,7 +278,7 @@ def paired_rows(case, machine, temp, instrumented, directories):
                         and ["Divider.ailuros", m["divider"]] in m["staged"],
                         f"{label}: recipe or divider changed")
                 entry, = row["workloads"]
-                require(row["passed"] and row["temperature"] == temp
+                require(row["passed"] is True and row.get("failure") is None and row["temperature"] == temp
                         and entry["case"] == CASE and entry["workload"] == WORKLOAD
                         and entry["temperature"] == temp
                         and entry["instrumentation"] == ("on" if instrumented else "off"),
@@ -275,6 +293,7 @@ def paired_rows(case, machine, temp, instrumented, directories):
                 else:
                     require(not entry.get("background"), f"{label}: unexpected background")
                 check_frames(entry, label, instrumented)
+                check_latency(row, entry, instrumented, label)
         check_totals(attempt, machine["heap_audit"], f"{temp} attempt {n}", n == len(attempts)-1)
     return attempts[-1]["candidate"]["runs"], attempts[-1]["baseline"]["runs"]
 

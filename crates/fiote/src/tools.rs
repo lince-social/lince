@@ -24,6 +24,9 @@ pub use workspace::project_guidance;
 pub trait Tool: Send + Sync {
     fn definition(&self) -> ToolDefinition;
     async fn run(&self, arguments: Value) -> Result<Value, String>;
+    fn declined(&self, _error: &str) -> bool {
+        false
+    }
 }
 
 #[derive(Default)]
@@ -114,6 +117,14 @@ impl Registry {
         };
         match result {
             Ok(result) => json!({"ok": true, "result": result}),
+            Err(error)
+                if self
+                    .entries
+                    .get(name)
+                    .is_some_and(|entry| entry.tool().declined(&error)) =>
+            {
+                json!({"ok": false, "error": error, "declined": true})
+            }
             Err(error) => json!({"ok": false, "error": error}),
         }
     }

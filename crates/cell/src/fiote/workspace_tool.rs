@@ -329,6 +329,10 @@ Edits stay on the canvas automatically. Only if the person asks to save a reusab
             schema: schema(),
         }
     }
+    fn declined(&self, error: &str) -> bool {
+        error == engine::canvas::WorkspaceCall::DECLINED
+    }
+
     async fn run(&self, arguments: Value) -> Result<Value, String> {
         let value = request(&arguments)?;
         let op = arguments["op"].as_str();

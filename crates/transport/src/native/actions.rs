@@ -216,7 +216,8 @@ impl State {
             }
         }
         let mark = fingerprint(arguments)?;
-        let result = response(
+        let inspecting = matches!(&args.action, Action::InspectKarmaCommands);
+        let mut result = response(
             self.session
                 .handle(ClientMessage::Act {
                     id: args.request_id.clone(),
@@ -224,9 +225,51 @@ impl State {
                 })
                 .await,
         );
+        if inspecting && let Ok(reply) = &mut result {
+            command_readings(reply);
+        }
         self.receipts
             .remember(args.request_id, mark, result.clone());
         result
+    }
+}
+
+fn command_readings(reply: &mut Value) {
+    let Some(commands) = reply
+        .pointer_mut("/data/commands")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for command in commands {
+        let stale = !command["sample"].is_null() && command["latest_numeric"]["current"] != true;
+        command["sample_stale"] = stale.into();
+        let latest = command["latest_numeric"]["request"]
+            .as_str()
+            .map(str::to_owned);
+        let mut cancelled = false;
+        for attempt in command
+            .get_mut("history")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            if attempt["status"] == "failed"
+                && matches!(
+                    attempt["error"].as_str(),
+                    Some(
+                        "Rule was paused, revised or deleted before the effect ran"
+                            | "Rule target was deleted before the effect ran"
+                    )
+                )
+            {
+                attempt["status"] = "cancelled".into();
+                cancelled |= latest.is_some() && attempt["request"].as_str() == latest.as_deref();
+            }
+        }
+        if cancelled && command["latest_numeric"]["status"] == "failed" {
+            command["latest_numeric"]["status"] = "cancelled".into();
+        }
     }
 }
 
@@ -265,5 +308,33 @@ pub(super) fn record_target(action: &Action) -> Option<&str> {
         | Action::SetIdentity { subject, .. }
         | Action::TransitionRecord { subject, .. } => Some(subject),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_readings_separate_skipped_launches_from_failures_and_fresh_retries() {
+        let mut reply = json!({"data":{"commands":[{
+            "sample":"7",
+            "latest_numeric":{"request":"paused","status":"failed","current":false,"value":null},
+            "history":[{"request":"error","status":"failed","error":"Process exited"},
+                       {"request":"paused","status":"failed","error":"Rule was paused, revised or deleted before the effect ran"}]
+        }]}});
+        command_readings(&mut reply);
+        let row = &mut reply["data"]["commands"][0];
+        assert_eq!(row["latest_numeric"]["status"], "cancelled");
+        assert_eq!(row["history"][0]["status"], "failed");
+        assert_eq!(row["sample_stale"], true);
+        assert_eq!(row["sample"], "7");
+        assert!(row["latest_numeric"]["value"].is_null());
+        row["latest_numeric"] =
+            json!({"request":"retry","status":"completed","current":true,"value":"7"});
+        command_readings(&mut reply);
+        let row = &reply["data"]["commands"][0];
+        assert_eq!(row["latest_numeric"]["status"], "completed");
+        assert_eq!(row["sample_stale"], false);
     }
 }

@@ -28,6 +28,9 @@ class TrialEvidence(unittest.TestCase):
                                     period_ns=16_666_667, staged=[["Divider.ailuros", divider]]))
         directories = set()
         check["check_profile"](row, machine, directories, "candidate")
+        for path in ("nested/../one", "./one/", ".", "/", " "):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                check["check_profile"](dict(row, directory=path), machine, directories, "baseline")
         with self.assertRaisesRegex(ValueError, "reused"):
             check["check_profile"](row, machine, directories, "baseline")
         for change in [dict(host="headless"), dict(build="debug"), dict(cache_state="populated"),
@@ -177,6 +180,30 @@ class Checks(unittest.TestCase):
         alert = ["cpu_ms rose by more than 10%"]
         data["comparison"].update(state="review", review=alert)
         self.assertEqual(totals(data, 1, True), alert)
+
+    def test_retry_keeps_the_flagged_operations_and_matching_cpu_costs(self):
+        elapsed = "assembly-1/publish_repair/elapsed_ns"
+        cpu = "assembly-1/publish_repair/cpu_ns"
+
+        def side(time):
+            costs = {elapsed: dict(median=time), cpu: dict(median=7),
+                     "assembly-1/move/cpu_ns": dict(median=3)}
+            return dict(authoring=dict(costs=costs))
+
+        attempts = [dict(attempt=i, candidate=side(time), baseline=side(10),
+                         comparison=dict(state="compared", repeat=[], review=[],
+                                         authoring=dict(above_ten_percent=[elapsed] if i < 2 else [])))
+                    for i, time in enumerate((13, 12, 9))]
+        series = check["review_series"](attempts, [elapsed])
+        self.assertEqual([row["medians"][elapsed]["candidate"] for row in series], [13, 12, 9])
+        self.assertEqual(series[-1]["medians"][cpu], dict(candidate=7, baseline=7))
+        self.assertEqual(set(series[0]["medians"]), {elapsed, cpu})
+        self.assertEqual(series[-1]["above_ten_percent"], [])
+        result = dict(temperature="warm", comparison="compared", review=[elapsed],
+                      repeated_alerts=[], outstanding=[], series=series)
+        report = dict(cases=[dict(passed=False)], passed=0, failed=1)
+        with self.assertRaisesRegex(ValueError, "repeated increase in assembly-1/publish_repair"):
+            qualify(report, result)
 
     def test_reconciliation_does_not_approve_recurring_flags_or_a_failed_attempt(self):
         report = dict(cases=[dict(passed=True)], passed=1, failed=0)

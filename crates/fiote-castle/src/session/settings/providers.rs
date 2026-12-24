@@ -5,8 +5,8 @@ use super::parts::{
     words_and_buttons,
 };
 use super::{
-    ADD, Providers, account_label, connected, names, profile, refresh, said, service,
-    settings_of, target,
+    ADD, Providers, account_label, connected, names, profile, refresh, said, service, settings_of,
+    target,
 };
 use crate::session::{Browser, Panel, agent};
 use lince_content::{
@@ -1651,19 +1651,13 @@ mod tests {
 
     #[test]
     fn a_short_castle_can_reach_the_agent_form_and_leave_it_without_sharing_drafts() {
-        let mut stage = test_stage(
-            [420., 520.],
-            Rc::new(|w, item, root| {
-                let p = Panel::new(w, item, "design", "", "");
-                w.set(p.settings.providers, Providers::More);
-                show(&p, w, root);
-            }),
-        );
+        let (mut stage, panel) = service_stage([420., 520.]);
+        stage.w().set(panel.settings.providers, Providers::More);
+        stage.pump();
         let enter = |stage: &mut lince_content::harness::StageDouble| {
             stage.click(Role::Button, PROGRAM).unwrap();
             stage.pump();
-            let status = stage.find(Role::Label, "Agent status").unwrap();
-            assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+            assert_eq!(stage.w().peek(panel.settings.note).as_deref(), Some(""));
             let executable = stage.find(Role::TextInput, "Agent executable").unwrap();
             assert_eq!(stage.w().field_text(executable), Some(""));
             executable
@@ -1686,8 +1680,7 @@ mod tests {
         stage.w().set_field_text(executable, "temporary");
         stage.click(Role::Button, "Back to more ways").unwrap();
         stage.pump();
-        let status = stage.find(Role::Label, "Connect status").unwrap();
-        assert_eq!(stage.w().rows.text[&status].text.as_ref(), "");
+        assert_eq!(stage.w().peek(panel.settings.note).as_deref(), Some(""));
         let opener = stage.find(Role::Button, PROGRAM).unwrap();
         assert_eq!(stage.w().focus.map(|f| f.1), Some(opener));
         assert!(stage.find(Role::TextInput, "Agent executable").is_none());

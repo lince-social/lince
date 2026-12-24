@@ -6,7 +6,7 @@ Open work across Lince. Start with the next feature that has results or a check 
 
 | Feature | Next evidence | Needs a person, equipment or a decision |
 |---|---|---|
-| [Fiote](Fiote.md) | Placement feedback, Undo and MCP pairing | [Live models and projects](Fiote.md#remaining), [external clients](Fiote.md#pairing-check), [calls](Fiote.md#call-checks) and [installation](Fiote.md#personal-workflow) |
+| [Fiote](Design.md#fiote) | Placement feedback, Undo and MCP pairing | [Live models and projects](Design.md#remaining), [external clients](Design.md#pairing-check) and [calls](Design.md#call-checks) |
 | [Design](Design.md) | [Sync Castle live review](Design.md#sync) and shared desktop suite | [Organ pilot](Design.md#pilot) with the [signed-in workspace trial](Design.md#acceptance), then [other components](Design.md#sequence) |
 | [Ailuros](Ailuros.md) | [Five software checks](Ailuros.md#ailuros-measurements), starting with assembly repairs and meter updates | [Reference measurements and physical trials](Ailuros.md#physical-trials) |
 | [Lingua](Lingua.md) | Verify Command export, reimport and editor regressions | Check the three editing surfaces in a disposable workspace |

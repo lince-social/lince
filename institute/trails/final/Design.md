@@ -1,6 +1,6 @@
 # Design
 
-[Final](README.md) · [Primitives and Laboratory](design/design-primitives.md) · [Fiote](Fiote.md) · [Display checks on hold](Park.md#park)
+[Final](README.md) · [Primitives and Laboratory](design/design-primitives.md) · [Fiote](#fiote) · [Display checks on hold](Park.md#park)
 
 ## Work that can start independently
 
@@ -20,6 +20,39 @@ Start in the [sync list](../../../crates/sync/src/castle.rs). Find a project, id
 ### Shared desktop verification
 
 - [ ] Check [release desktop](https://github.com/lince-social/lince/actions/runs/51619628409/job/159551964116) for `5293c0627` against the [suite order](../../../.github/test-linux.sh). Require all five suites, including the Advanced button keyboard path in Fiote and the color error label in Laboratory. Reproduce failures with the [matching release](https://github.com/lince-social/lince/actions/runs/51619621800).
+
+<a id="fiote"></a>
+
+## Fiote
+
+[Workflow](../../../.github/workflows/fiote.yml) · [Replay cases](../../../crates/interface/verification/fiote/)
+
+### Installed build
+
+- [ ] Decline Demeter placement. Check the reply, unchanged canvas and cancellation of later tool calls.
+- [ ] Undo after switching tabs. Verify that editing or resizing still blocks Undo.
+
+<a id="pairing-check"></a>
+
+### MCP clients
+
+- [ ] Check both MCP exports at 107, 108 and 211 bytes. Force a listener error, reconnect and revoke access.
+- [ ] In both clients, distinguish a cancelled Command from a failed one. Check that a stale Protein reading becomes current after retry.
+
+<a id="remaining"></a>
+
+### Live checks
+
+- [ ] Switch provider accounts. Check defaults, thread overrides, retired models and a single retry with **Ask again**.
+- [ ] Test Ollama [placement](../../../crates/interface/verification/fiote/live-placement.case.in), [list](../../../crates/interface/verification/fiote/live-list.case.in) and [restart](../../../crates/interface/verification/fiote/live-list-reopen.case) with a tool-capable model. Verify that printed JSON triggers a warning and no action.
+- [ ] Use a signed-in ACP agent without a custom adapter. Edit files and Records, resume the session and run both project tests.
+- [ ] Complete the [signed-in Organ co-editing trial](#acceptance).
+
+<a id="call-checks"></a>
+
+### Calls and devices
+
+- [ ] On real devices, check voice recognition, playback, two-party calls, camera and screen sharing, consent, privacy and Fiote handoffs.
 
 <a id="in-lince"></a>
 <a id="desk"></a>
@@ -64,7 +97,7 @@ Record revision, results, saved members, permission prompts and interventions. A
 
 - [ ] **Record Castle and comparisons.** Ask which field or revision will receive the change and what will survive reopening. For Electrothermal feedback, compare the two readings, their units and their input revisions.
 - [ ] **Sync, Karma and Transfer.** Observe the [Sync task](#sync), one condition and consequence, and the acting Person, terms and missing signer. Keep proposed effects inert.
-- [ ] **[Fiote](Fiote.md), Edit and simple Sands.** Follow the thread into management, interrupt work and check the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy responds and what Save includes.
+- [ ] **[Fiote](#fiote), Edit and simple Sands.** Follow the thread into management, interrupt work and check the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy responds and what Save includes.
 
 <a id="rules"></a>
 <a id="journeys"></a>

@@ -95,7 +95,16 @@ fn setup() -> (Desktop, Session) {
         session,
     )
 }
-fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, mut r: Value) -> Answer {
+fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, r: Value) -> Answer {
+    change_with_placement(d, s, lib, r, None)
+}
+fn change_with_placement(
+    d: &mut Desktop,
+    s: &mut Session,
+    lib: &castles::Library,
+    mut r: Value,
+    placement: Option<(Pid, crate::store::Entry)>,
+) -> Answer {
     if r.get("revision").is_none() {
         r["revision"] = json!(s.inspect(&d.scene)?["revision"]);
     }
@@ -109,12 +118,133 @@ fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, mut r: Value
         reply,
     };
     let work = Work {
+        placement,
         call,
         grant: s.grant.clone(),
         generation: s.grant.generation.load(Ordering::Acquire),
     };
     let scene = d.scene.clone();
     s.change(d, &work, d.version, &scene, lib)
+}
+
+fn add_fiote(d: &mut Desktop, at: [f64; 2]) -> Pid {
+    let (items, group) = crate::fiote::placed("Fiote Castle", vec![]);
+    let id = items
+        .iter()
+        .find(|n| kind(&n.placement) == Some(crate::fiote::KIND))
+        .unwrap()
+        .placement
+        .pid;
+    d.scene
+        .apply(&SceneOp::AddGroup {
+            group: Box::new(group),
+            settings: vec![],
+        })
+        .unwrap();
+    for mut item in items {
+        item.placement.workspace = d.view.active.unwrap();
+        item.placement.pos = lince_scene::WorldPos::from_units([at[0], at[1], 0.]);
+        d.scene
+            .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: item.placement,
+                at: ZAt::Top,
+                area: item.area,
+                settings: item.settings,
+            })))
+            .unwrap();
+    }
+    id
+}
+
+#[test]
+fn demeter_uses_the_sender_not_the_selected_castle_and_only_after_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let selected = s.grant.subject.unwrap();
+    let anchor = add_fiote(&mut d, [-1100., 80.]);
+    let turn = access::TurnContext {
+        ws: s.grant.ws,
+        selected: d.scene.placements.keys().copied().collect(),
+        conversation: Some(anchor),
+    };
+    assert_eq!(
+        selected_subjects(&d.scene, turn),
+        BTreeSet::from([selected])
+    );
+    let request = json!({"op":"place","name":"Demeter sand","request_id":"place1",
+        "revision":s.revision(&d.scene)});
+    let entry = edits::store_castle(&request).unwrap();
+    assert_eq!(entry, crate::demeter::ENTRY);
+    let before = d.scene.placements.clone();
+    assert!(change(&mut d, &mut s, &lib, request.clone()).is_err());
+    assert!(
+        change_with_placement(
+            &mut d,
+            &mut s,
+            &lib,
+            request.clone(),
+            Some((selected, entry))
+        )
+        .is_err()
+    );
+    assert!(
+        change_with_placement(
+            &mut d,
+            &mut s,
+            &lib,
+            request.clone(),
+            Some((anchor, crate::fiote::ENTRY))
+        )
+        .is_err()
+    );
+    assert_eq!(before, d.scene.placements);
+    let result =
+        change_with_placement(&mut d, &mut s, &lib, request.clone(), Some((anchor, entry)))
+            .unwrap();
+    assert_eq!(result["verified"], true);
+    assert_eq!(result["placed"]["name"], "Demeter Castle");
+    assert_eq!(s.pieces.placed.len(), 1);
+    let id = *s.pieces.placed.first().unwrap();
+    let placed = &d.scene.placements[&id];
+    assert_eq!(kind(placed), Some(crate::demeter::KIND));
+    assert_eq!(placed.natural, entry.size);
+    // The selected Organ blocks the spot immediately right of this Fiote.
+    assert_eq!(placed.pos.to_units(), [636., 80., 0.]);
+    assert!(!s.pieces.ids.values().any(|p| *p == id));
+    assert_eq!(
+        change(&mut d, &mut s, &lib, request).unwrap()["replayed"],
+        true
+    );
+    assert_eq!(d.scene.placements.len(), before.len() + 1);
+    let undo = json!({"op":"undo","receipt":"place1","request_id":"remove1"});
+    assert_eq!(
+        change(&mut d, &mut s, &lib, undo).unwrap()["verified"],
+        true
+    );
+    assert!(s.pieces.placed.is_empty());
+    assert_eq!(before, d.scene.placements);
+}
+
+#[test]
+fn native_placement_is_exact_and_undo_preserves_manual_changes() {
+    for name in ["Dem", "Fiote Castle", "nonexistent Castle", "kanban"] {
+        assert!(edits::store_castle(&json!({"name":name})).is_err());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let lib = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let anchor = add_fiote(&mut d, [1400., 80.]);
+    let request = json!({"op":"place","name":"Demeter","request_id":"place1"});
+    let entry = edits::store_castle(&request).unwrap();
+    change_with_placement(&mut d, &mut s, &lib, request, Some((anchor, entry))).unwrap();
+    let id = *s.pieces.placed.first().unwrap();
+    let item = d.scene.placements.get_mut(&id).unwrap();
+    assert_eq!(item.pos.to_units(), [2232., 80., 0.]);
+    item.natural[0] += 100.;
+    let undo = json!({"op":"undo","receipt":"place1","request_id":"remove1"});
+    assert!(change(&mut d, &mut s, &lib, undo).is_err());
+    assert_eq!(d.scene.placements[&id].natural[0], entry.size[0] + 100.);
 }
 
 #[test]
@@ -996,7 +1126,7 @@ impl fiote::provider::Provider for Sketch {
         assert!(tools.iter().any(|tool| tool.name == "lince_workspace"));
         let request = match messages.last().unwrap() {
             Message::User(text) if text.contains("Check the copy") => {
-                json!({"op":"inspect","request_id":"verify"})
+                json!({"op":"inspect","request_id":"verify","pieces":[],"subject":null,"name":""})
             }
             Message::User(_) => json!({"op":"inspect"}),
             Message::Tool { id, name, result } => {
@@ -1021,9 +1151,11 @@ impl fiote::provider::Provider for Sketch {
                         "group":"entry","name":"Contact entry"}),
                     "publish" => json!({"op":"add","revision":revision,"request_id":"instance",
                         "name":"Contact entry"}),
-                    "verify" => {
+                    "verify" => json!({"op":"place","name":"Demeter sand","revision":revision,
+                        "request_id":"demeter"}),
+                    "demeter" => {
                         return Ok(Reply {
-                            text: "The copy is here.".into(),
+                            text: "The copy is here and Demeter is beside the conversation.".into(),
                             ..Default::default()
                         });
                     }
@@ -1129,9 +1261,26 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
         settings: vec![],
     }));
     scene.apply(&op).unwrap();
+    let mut sender = new_placement(
+        Content::Native {
+            kind: crate::fiote::KIND.into(),
+        },
+        [2400., 90.],
+        [880., 660.],
+        "Fiote Castle",
+    );
+    sender.workspace = ws;
+    let anchor = sender.pid;
+    let source = SceneOp::AddPlacement(Box::new(NewPlacement {
+        placement: sender,
+        at: ZAt::Top,
+        area: None,
+        settings: vec![],
+    }));
+    scene.apply(&source).unwrap();
     writer.push(lince_scene::Batch {
         group: 0,
-        ops: vec![op],
+        ops: vec![op, source],
     });
     writer.flush_blocking(Duration::from_secs(5)).unwrap();
     let (content, block) =
@@ -1248,7 +1397,41 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     })
     .await
     .unwrap();
-    host.send(&thread, "Check the copy").await.unwrap().unwrap();
+    // A sketch grant alone must not insert a native Castle. Declining a
+    // named placement leaves the first grant and all earlier pieces intact.
+    crate::areas::placed(stage.w(), 1, anchor);
+    turn(stage.w(), (record.clone(), thread.clone()), false, Some(1));
+    let refused_placement = engine.ask_workspace(
+        &record, &record, "Design", &thread,
+        json!({"op":"place","name":"Demeter","request_id":"cancel","revision":results[3]["revision"]}),
+    );
+    tokio::pin!(refused_placement);
+    let declined = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                result = &mut refused_placement => break result,
+                _ = tokio::time::sleep(Duration::from_millis(2)) => {
+                    stage.pump();
+                    if stage.find(Role::Button, "Place Demeter Castle").is_some() {
+                        let visible = crate::geist::control::workspace_controls(stage.w(), 1, None).unwrap();
+                        assert!(!visible.to_string().contains("Place Demeter Castle"));
+                        stage.click(Role::Button, "Decline").unwrap();
+                    }
+                }
+            }
+        }
+    }).await.unwrap();
+    assert_eq!(declined.unwrap_err(), WorkspaceCall::DECLINED);
+    stage.pump();
+    assert_eq!(grants(stage.w(), 1).len(), 1);
+    turn(stage.w(), (record.clone(), thread.clone()), false, Some(1));
+    host.send(
+        &thread,
+        "Check the copy and place the Demeter sand to the right of this Fiote sand",
+    )
+    .await
+    .unwrap()
+    .unwrap();
     let checked = tokio::time::timeout(Duration::from_secs(12), async {
         loop {
             tokio::select! {
@@ -1265,6 +1448,29 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     assert_eq!(checked["ok"], true, "{checked}");
     let latest = &checked["result"];
     assert_eq!(latest["revision"], results[3]["revision"]);
+    let mut confirmations = 0;
+    let placed = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            tokio::select! {
+                reply = receipts.recv() => break reply.unwrap(),
+                _ = tokio::time::sleep(Duration::from_millis(2)) => {
+                    stage.pump();
+                    if stage.find(Role::Button, "Place Demeter Castle").is_some() {
+                        stage.click(Role::Button, "Place Demeter Castle").unwrap();
+                        confirmations += 1;
+                        stage.pump();
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(confirmations, 1);
+    assert_eq!(placed["ok"], true, "{placed}");
+    assert_eq!(placed["result"]["placed"]["name"], "Demeter Castle");
+    assert_eq!(placed["result"]["verified"], true);
+    assert_eq!(placed["result"]["pieces"], latest["pieces"]);
     let mut edit = edit;
     edit["revision"] = latest["revision"].clone();
     // A second speaker in the *same* thread must appear by name and ask
@@ -1321,7 +1527,15 @@ async fn fiote_workspace_grant_is_scoped_to_one_conversation_and_survives_the_ne
     journal.close();
     let (journal, read, senders) =
         Journal::open(&dir.path().join("journal"), Options::default()).unwrap();
-    assert_eq!(read.scene.placements.len(), 6);
+    assert_eq!(read.scene.placements.len(), 8);
+    let demeter = read
+        .scene
+        .placements
+        .values()
+        .filter(|p| kind(p) == Some(crate::demeter::KIND))
+        .collect::<Vec<_>>();
+    assert_eq!(demeter.len(), 1);
+    assert_eq!(demeter[0].pos.to_units(), [3232., 90., 0.]);
     assert_eq!(read.scene.groups.len(), 2);
     for p in read
         .scene
@@ -1344,6 +1558,7 @@ fn a_workspace_switch_or_stop_invalidates_even_a_dispatched_write() {
     let (_, s) = setup();
     let (reply, _answer) = tokio::sync::oneshot::channel();
     let work = Work {
+        placement: None,
         call: WorkspaceCall {
             record: "fiote".into(),
             who: "Design".into(),

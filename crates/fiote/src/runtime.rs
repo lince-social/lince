@@ -410,7 +410,7 @@ async fn turn(
             let workspace_write = call.name == "lince_workspace"
                 && matches!(
                     call.arguments["op"].as_str(),
-                    Some("edit" | "save" | "add" | "undo")
+                    Some("edit" | "save" | "add" | "place" | "undo")
                 );
             let op = (call.name == "lince_workspace")
                 .then(|| call.arguments["op"].as_str().unwrap_or_default().to_owned());
@@ -466,7 +466,7 @@ async fn turn(
                 confirmation = focus.observe(op.as_deref().unwrap_or_default(), &result);
             }
             if call.name == "lince_workspace" {
-                if op.as_deref() == Some("edit") {
+                if matches!(op.as_deref(), Some("edit" | "place")) {
                     unverified_edit = result["ok"] != true
                         || result["result"]["verified"] != true
                         || result["result"]["replayed"] == true;
@@ -532,6 +532,9 @@ async fn turn(
         // so a stopped reply leaves no unfinished calls in the journal.
         if let Some(rejected) = rejected_change(&messages) {
             if rejected_changes.contains(&rejected) {
+                if rejected.0["op"] == "inspect" {
+                    return Err("The same workspace check failed twice. Check the tool transcript before retrying.".into());
+                }
                 return Err(
                     "The same workspace change failed twice. Earlier edits are still in place."
                         .into(),
@@ -795,7 +798,7 @@ fn confirmed_wording(messages: &[Message]) -> Option<Value> {
     (echoed && proposed == *retry).then_some(proposed)
 }
 
-/// Only consecutive, single failed writes qualify. A new revision, a
+/// Only consecutive, single failed inspections or writes qualify. A new revision, a
 /// correction, a successful write or a fresh inspection permits progress.
 fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
     let [
@@ -813,7 +816,7 @@ fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
         || result["ok"] != false
         || !matches!(
             call.arguments["op"].as_str(),
-            Some("edit" | "save" | "add" | "undo")
+            Some("inspect" | "edit" | "save" | "add" | "place" | "undo")
         )
     {
         return None;
@@ -1071,7 +1074,9 @@ mod workspace_tests {
             }
         }
         async fn run(&self, args: Value) -> Result<Value, String> {
-            if args["op"] == "add" && args["name"] != "Plan" {
+            if args["op"] == "inspect" && args["pieces"].is_array() {
+                Err("Inspect needs only the operation.".into())
+            } else if args["op"] == "add" && args["name"] != "Plan" {
                 Err("Use the exact saved name".into())
             } else if args["view"] == true {
                 Ok(json!({"sketch_png":"aW1hZ2U="}))
@@ -1162,6 +1167,8 @@ mod workspace_tests {
                     name: "lince_workspace".into(),
                     arguments: if *name == "inspect" {
                         json!({"op":"inspect"})
+                    } else if *name == "bad inspection" {
+                        json!({"op":"inspect","pieces":[{"id":"extra"}]})
                     } else {
                         json!({
                             "op": "add", "name": name, "request_id": format!("request{step}")
@@ -1172,6 +1179,34 @@ mod workspace_tests {
                 ..Default::default()
             })
         }
+    }
+
+    #[tokio::test]
+    async fn a_bad_inspection_can_be_corrected_but_not_loop() {
+        let mut tools = Registry::default();
+        tools.register(Surface);
+        let (_send, rx) = watch::channel(false);
+        let messages = vec![Message::User("Place Demeter beside this Fiote".into())];
+        let result = run(
+            &Copies(&["bad inspection", "bad inspection", "inspect"]),
+            "",
+            messages.clone(),
+            &tools,
+            rx.clone(),
+        )
+        .await
+        .unwrap_err();
+        assert!(result.contains("same workspace check failed twice"));
+        assert!(result.contains("call1") && !result.contains("call2"));
+        run(
+            &Copies(&["bad inspection", "inspect"]),
+            "",
+            messages,
+            &tools,
+            rx,
+        )
+        .await
+        .unwrap();
     }
 
     #[tokio::test]

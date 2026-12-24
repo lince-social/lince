@@ -281,7 +281,22 @@ pub(super) fn protected(s: &Scene, p: &lince_scene::Placement) -> bool {
                 | Content::Member { .. }
                 | Content::Record { owner: Some(_), .. }
         )
-        || matches!(&p.content,Content::Native{kind} if crate::store::COMPONENTS.iter().any(|component|(component.is_default)(kind)) ||
-            matches!(&**kind,"spaces.physical"|"spaces.configuration"|"editor"|"ide.castle"|"fiote.dashboard"|"records.record-castle"|"records.record-view"))
+        || matches!(&p.content, Content::Native { kind } if protected_kind(kind))
         || setting(s, p.pid, crate::practice::KEY).is_some()
+}
+
+pub(super) fn protected_kind(kind: &str) -> bool {
+    crate::store::COMPONENTS
+        .iter()
+        .any(|component| (component.is_default)(kind))
+        || matches!(
+            kind,
+            "spaces.physical"
+                | "spaces.configuration"
+                | "editor"
+                | "ide.castle"
+                | "fiote.dashboard"
+                | "records.record-castle"
+                | "records.record-view"
+        )
 }

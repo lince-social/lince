@@ -154,7 +154,26 @@ impl ChatGpt {
         }
         let mut request = json!({"model":self.settings.model,"instructions":system,"input":input,"store":false,"stream":true,"include":["reasoning.encrypted_content"]});
         if !tools.is_empty() {
-            request["tools"] = json!([{"type":"namespace","name":"lince","description":"Authorized Lince tools. Project file and shell tools, when listed, are called directly. They are not Actions for lince_describe.","tools":tools.iter().map(|tool| json!({"type":"function","name":tool.name,"description":tool.description,"parameters":tool.schema})).collect::<Vec<_>>()}]);
+            let functions = tools
+                .iter()
+                .map(|tool| {
+                    let mut function = json!({
+                        "type":"function", "name":tool.name,
+                        "description":tool.description, "parameters":tool.schema
+                    });
+                    // Each workspace operation uses only a subset of the arguments.
+                    // Leave optional fields optional in the Responses request.
+                    if tool.name == "lince_workspace" {
+                        function["strict"] = Value::Bool(false);
+                    }
+                    function
+                })
+                .collect::<Vec<_>>();
+            request["tools"] = json!([{
+                "type":"namespace","name":"lince",
+                "description":"Authorized Lince tools. Project file and shell tools, when listed, are called directly. They are not Actions for lince_describe.",
+                "tools":functions
+            }]);
         }
         if let Some(reasoning) = &self.settings.reasoning {
             request["reasoning"] = json!({"effort":reasoning});

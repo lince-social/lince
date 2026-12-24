@@ -919,7 +919,14 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
     if kind == crate::files::COMMAND {
         return crate::files::add_command(w, e.name, starting_settings(e.kind));
     }
-    let n = NewItem {
+    add(w, vec![native_item(e)])
+}
+
+/// The same default settings, name and dimensions for manual and approved
+/// conversational placement. Special multi-item and command entries stay
+/// on their dedicated paths in `add_item`.
+pub(crate) fn native_item(e: &Entry) -> NewItem {
+    NewItem {
         placement: adding::new_placement(
             Content::Native {
                 kind: Text::from(e.kind),
@@ -930,8 +937,7 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
         ),
         area: None,
         settings: starting_settings(e.kind),
-    };
-    add(w, vec![n])
+    }
 }
 
 /// [`add_item`] for a native kind placed under another title, so a second placement of the same

@@ -55,6 +55,8 @@ impl Grant {
 
 pub(super) struct Work {
     call: WorkspaceCall,
+    /// Supplied by the desktop after the person confirms a named Store item.
+    placement: Option<(Pid, crate::store::Entry)>,
     grant: Grant,
     generation: u64,
 }
@@ -86,6 +88,9 @@ impl Work {
 #[derive(Default, Clone)]
 struct Pieces {
     ids: BTreeMap<String, Pid>,
+    /// Store items can be located and undone. They are never editable sketch
+    /// pieces and are not included in a request to capture the sketch.
+    placed: BTreeSet<Pid>,
     groups: BTreeMap<String, Pid>,
     /// The words this Fiote last wrote. Inspecting a person's correction
     /// must not make the correction look like part of an earlier response.
@@ -120,6 +125,7 @@ impl Session {
             .values()
             .copied()
             .filter(|id| Some(*id) != self.grant.subject)
+            .chain(self.pieces.placed.iter().copied())
             .collect()
     }
 }
@@ -164,6 +170,23 @@ fn kind(p: &lince_scene::Placement) -> Option<&str> {
 fn matches_subject(p: &lince_scene::Placement, query: &str) -> bool {
     let q = query.trim().to_lowercase();
     p.summary.title.to_lowercase().contains(&q) || kind(p).is_some_and(|k| k.contains(&q))
+}
+
+fn selected_subjects(scene: &Scene, mut turn: access::TurnContext) -> BTreeSet<Pid> {
+    // A Fiote Castle consists of the chat and its enclosing Area. Neither
+    // is a sketch subject just because the person selected the conversation.
+    if let Some(id) = turn.conversation {
+        turn.selected.remove(&id);
+        if let Some(group) = scene.placements.get(&id).and_then(|p| p.group) {
+            turn.selected.retain(|pid| {
+                !scene
+                    .placements
+                    .get(pid)
+                    .is_some_and(|p| p.group == Some(group) && matches!(p.content, Content::Area))
+            });
+        }
+    }
+    turn.selected
 }
 
 fn candidates(
@@ -239,7 +262,10 @@ fn candidates(
     if choices.len() > 8 {
         return Err("Select one of the matching items first".into());
     }
-    if choices.is_empty() && (!q.is_empty() || !view.selected.is_empty()) {
+    if choices.is_empty() && !q.is_empty() {
+        return Err("No shareable match. To place a built-in Castle beside this Fiote, inspect without a subject, then use place with the Store name and revision.".into());
+    }
+    if choices.is_empty() && !view.selected.is_empty() {
         return Err(
             "No shareable match. Select the subject or clear selection for a blank sketch.".into(),
         );
@@ -253,14 +279,30 @@ impl Desk {
             .retain(|_, s| s.grant.live.load(Ordering::Acquire));
         let key = (call.record.clone(), call.thread.clone());
         if let Some(s) = self.sessions.get(&key) {
-            self.handle(
-                host,
-                Work {
-                    call,
-                    grant: s.grant.clone(),
-                    generation: s.grant.generation.load(Ordering::Acquire),
-                },
-            );
+            let work = Work {
+                call,
+                placement: None,
+                grant: s.grant.clone(),
+                generation: s.grant.generation.load(Ordering::Acquire),
+            };
+            // Exact retries go through the normal receipt check without
+            // another approval or a second placement.
+            let replay = work.call.request["request_id"]
+                .as_str()
+                .is_some_and(|id| s.receipts.contains_key(id));
+            if work.call.request["op"] == "place" && !replay {
+                let Some(poster) = &self.poster else {
+                    return work.fail("The desktop is unavailable.");
+                };
+                let entry = match edits::store_castle(&work.call.request) {
+                    Ok(entry) => entry,
+                    Err(e) => return work.fail(e),
+                };
+                let send = self.send.clone();
+                poster.post(move |w| access::offer_placement(w, work, entry, send));
+            } else {
+                self.handle(host, work);
+            }
             return;
         }
         if call.request["op"] != "inspect" {
@@ -277,11 +319,11 @@ impl Desk {
             let _ = tx.send(access::subject(w, &key));
         });
         let prepared = host.read().and_then(|(mut view, _, scene)| {
-            if let Some((ws, ids)) = host.await_reply(rx)? {
-                if view.active != Some(ws) {
+            if let Some(turn) = host.await_reply(rx)? {
+                if view.active != Some(turn.ws) {
                     return Err("Workspace changed since Send. Choose the subject again.".into());
                 }
-                view.selected = ids;
+                view.selected = selected_subjects(&scene, turn);
             }
             let ws = view.active.ok_or("Open a workspace")?;
             let name = scene
@@ -308,6 +350,7 @@ impl Desk {
             Ok((ws, workspace_name, choices)) => {
                 let work = Work {
                     call,
+                    placement: None,
                     generation: 0,
                     grant: Grant {
                         ws,

@@ -2505,7 +2505,7 @@ pub(super) mod tests {
     /// The divider the plan publishes: J1 (VIN, SENSE, RET), R1 and R2 of 1 kΩ, no source.
     pub(in crate::driver::experiment) const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
     pub(in crate::driver::experiment) fn opened(path: &std::path::Path) -> Session {

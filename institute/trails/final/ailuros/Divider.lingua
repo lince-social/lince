@@ -25,7 +25,7 @@ from hashlib import sha256
 from pathlib import Path
 import json, sys, zipfile
 
-trail = Path("institute/trails/ailuros")
+trail = Path("institute/trails/final/ailuros")
 out, revision = Path(sys.argv[1]), sys.argv[2]
 if revision not in ("bench-1", "card-2", "study-3"):
     raise SystemExit("Choose bench-1, card-2 or study-3")

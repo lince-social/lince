@@ -1,6 +1,6 @@
 //! `sensor_validity` and `bench_replay` (Ailuros 16 "A Workspace on the table",
-//! `institute/trails/ailuros/16-sensing.lingua`; Ailuros 03 "A working computer on the bench",
-//! `institute/trails/ailuros/03-bench.lingua`).
+//! `institute/trails/final/ailuros/16-sensing.lingua`; Ailuros 03 "A working computer on the bench",
+//! `institute/trails/final/ailuros/03-bench.lingua`).
 //!
 //! The Records' own numbers, quoted:
 //!

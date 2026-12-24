@@ -634,7 +634,7 @@ mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
     /// The Divider package's KiCad files, by their name inside its KiCad project.

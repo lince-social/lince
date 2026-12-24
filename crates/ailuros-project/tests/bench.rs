@@ -267,7 +267,7 @@ fn chosen() -> [(&'static str, SymbolChoice); 3] {
 /// The card the Record publishes: its sheet places J1, R1 and R2, the parts the fixture seats.
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
 /// The card's divider sheet as published: the three symbols, joined by wires and global labels.

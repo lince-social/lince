@@ -25,7 +25,7 @@ use lince_ailuros_project::sources::{Registry, Support};
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
 /// A supplier solid as it arrives: STEP AP214 text, imported byte for byte (04).

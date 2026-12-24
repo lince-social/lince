@@ -37,7 +37,7 @@
 //! an unverified comparison.
 //!
 //! Licence and redistribution are a separate matter: each tool's terms are reviewed on their own
-//! before anything it produces is adopted (`institute/trails/ailuros/Openness.lingua`), and the
+//! before anything it produces is adopted (`institute/trails/final/ailuros/Openness.lingua`), and the
 //! facts live in the adapter's [`Rights`](super::Rights), not here.
 
 /// How a builder obtains one capability's provider on their own system. Lince ships none of

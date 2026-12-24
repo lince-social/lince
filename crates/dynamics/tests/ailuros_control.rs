@@ -1,5 +1,5 @@
 //! `motion_expiry` (Ailuros 18 "Controlled motion and stopping",
-//! `institute/trails/ailuros/18-control.lingua`, "A deterministic controller check").
+//! `institute/trails/final/ailuros/18-control.lingua`, "A deterministic controller check").
 //!
 //! The Record's own numbers, quoted:
 //!

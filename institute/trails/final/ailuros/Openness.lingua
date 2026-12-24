@@ -22,7 +22,7 @@ Apply the [independence rule](Ailuros.lingua) to the actual operations a builder
 3. **Share it.** Which licenses apply to software, hardware designs, documentation, data, models, binaries and fonts? Check modification, redistribution and manufacturing rights separately. Retain required notices, source and attribution.
 4. **Replace it.** If a dependency disappears, what can a builder still inspect, simulate, fabricate and operate? Identify the interface and an independently tested substitute where one exists.
 
-[Open software](https://opensource.org/osd) and [open hardware](https://oshwa.org/definition/) both involve permission to do things with the sources. Inspectability alone is a weaker claim. The repository's [MIT license](../../../LICENSE) covers Lince software and associated documentation under its terms. A project file does not automatically relicense its contents. Choose explicit terms for original hardware designs before publishing them. [CERN OHL](https://cern-ohl.web.cern.ch/) offers hardware-specific options for review. This Record grants no new rights.
+[Open software](https://opensource.org/osd) and [open hardware](https://oshwa.org/definition/) both involve permission to do things with the sources. Inspectability alone is a weaker claim. The repository's [MIT license](../../../../LICENSE) covers Lince software and associated documentation under its terms. A project file does not automatically relicense its contents. Choose explicit terms for original hardware designs before publishing them. [CERN OHL](https://cern-ohl.web.cern.ch/) offers hardware-specific options for review. This Record grants no new rights.
 
 ## Exposure in the chosen stack
 

@@ -23,7 +23,7 @@ use tempfile::tempdir;
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
 /// A parsed s-expression: an atom or a list. Written here so the netlist is read by nothing Lince

@@ -459,7 +459,7 @@ fn the_card_reopens_unchanged() {
 /// The reference package of the worked example.
 fn divider_package() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ailuros/examples/Divider.ailuros")
+        .join("../../institute/trails/final/ailuros/examples/Divider.ailuros")
 }
 /// `electronics/divider.kicad_pcb` straight out of the reference zip.
 fn reference_board() -> Vec<u8> {

@@ -1,4 +1,4 @@
-//! `bench_scope` and `bench_limits` from [the Workbench Record](../../../institute/trails/ailuros/Workbench.lingua),
+//! `bench_scope` and `bench_limits` from [the Workbench Record](../../../institute/trails/final/ailuros/Workbench.lingua),
 //! on the instrument half: the trigger, the cursors, the events and the display reduction.
 //!
 //! The circuit is stage 071's RC edge — an initially discharged 1 µF capacitor charged through

@@ -124,7 +124,7 @@ END-ISO-10303-21;
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
 /// A JSON writer for the disciplines whose editors live outside this crate: it sets the

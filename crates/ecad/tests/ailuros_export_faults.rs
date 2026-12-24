@@ -1,4 +1,4 @@
-//! The two known board-export faults of `institute/trails/ailuros/11-boards.lingua`
+//! The two known board-export faults of `institute/trails/final/ailuros/11-boards.lingua`
 //! ("Known export faults"), written as tests before their fix.
 //!
 //! 1. **A slot is a slot in every delivered format.** Its width, length, direction and offset

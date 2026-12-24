@@ -1298,7 +1298,7 @@ pub(crate) mod tests {
     /// The divider the plan publishes: J1 VIN/SENSE/RET, R1 and R2 of 1k, nets VIN, SENSE, RET.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
     const TOLERANCE: f64 = 1e-9;
 

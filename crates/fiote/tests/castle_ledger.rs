@@ -1,4 +1,4 @@
-//! Nothing left behind (institute/trails/design/Fiote.md, F4 and "Where everything goes"):
+//! Nothing left behind (institute/trails/final/design/30-Direction.md, F4 and "Where everything goes"):
 //! every Fiote request, connection request and voice or speech operation has a home in the new
 //! Castle, or the reason none sends it. A request added without a line here fails, and so does a
 //! line whose control no longer exists in the Castle's source.

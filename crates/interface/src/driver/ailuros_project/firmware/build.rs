@@ -1,5 +1,5 @@
 //! **Build target**: the selected controller's Cargo project built for its target and kept in the
-//! project with its record (`institute/trails/ailuros/14-firmware.lingua`, "Keep `Cargo.toml`,
+//! project with its record (`institute/trails/final/ailuros/14-firmware.lingua`, "Keep `Cargo.toml`,
 //! `Cargo.lock`, `rust-toolchain.toml`, sources, linker configuration and approved dependency
 //! revisions. Build for the selected target with locked dependencies. Capture features, compiler
 //! version, build inputs, debug ELF and the target-specific installation images, offsets and

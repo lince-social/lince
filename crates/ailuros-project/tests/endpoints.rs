@@ -502,7 +502,7 @@ fn bindings_become_kernel_endpoints_and_are_refused_by_name() {
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 /// The card's `assembly/bindings.json`: `head-test.sense` is J1 pin 2 on the root sheet, its pad 2
 /// on the board, and `bench/contacts.csv` puts J1.2 in socket A2.

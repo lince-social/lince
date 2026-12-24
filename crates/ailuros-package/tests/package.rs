@@ -31,12 +31,12 @@ const UNFAMILIAR: &[u8] = b"\x00\x01vendor-blob\x7f\xf0 not json, not kicad\n";
 /// The two reference archives the Record publishes.
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 /// The saved simulation, which carries derived entries and a dependency inventory.
 const STUDY: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 );
 
 // ---------------------------------------------------------------------------------------------

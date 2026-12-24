@@ -1,7 +1,7 @@
-//! The probe half of [`13-circuits`](../../../institute/trails/ailuros/13-circuits.lingua): probes
+//! The probe half of [`13-circuits`](../../../institute/trails/final/ailuros/13-circuits.lingua): probes
 //! placed on named terminals, one meter inserted once, ideal observation compared with a meter of
 //! known input resistance, the interval rule of
-//! [`Behavior`](../../../institute/trails/ailuros/Behavior.lingua), and the stimuli, model
+//! [`Behavior`](../../../institute/trails/final/ailuros/Behavior.lingua), and the stimuli, model
 //! choices, simulation clock, tolerances and results stored with the circuit revision.
 //!
 //! The circuit is the divider: 5 V across two 1 kΩ arms, SENSE at J1.2, RET at J1.3.

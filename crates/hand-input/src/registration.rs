@@ -1,5 +1,5 @@
 //! Workspace input from hands, admitted only by a current registration and grant (Ailuros 16
-//! "A Workspace on the table": `institute/trails/ailuros/16-sensing.lingua`).
+//! "A Workspace on the table": `institute/trails/final/ailuros/16-sensing.lingua`).
 //!
 //! ```text
 //!  hands seen in a frame ──► InputGate::update(now_ns, observed_ns, hands)

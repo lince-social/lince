@@ -1,5 +1,5 @@
 //! Ailuros 15 in the Assembly: **System** and **Plan exchange** (the first Rust implementation
-//! checkbox of `institute/trails/ailuros/15-computing.lingua`).
+//! checkbox of `institute/trails/final/ailuros/15-computing.lingua`).
 //!
 //! **System** joins the inventory of 03 to the power limits of 12 and the device identities of 14
 //! ([`lince_ailuros_project::system::inventory`]) and shows the current host, the installed

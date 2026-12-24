@@ -1,7 +1,7 @@
 Ailuros engineering (@ailuros-engineering: 0) { r_3GWVNS7CR7DSMGT4NQ26GKJ8D3
 Start with a computer on a desk, a removable camera and a handful of parts. Draw a circuit, wire it, learn why a reading changed and save the experiment in a file that someone else can open. Grow that same project into a computer that can move to another desk and help design its own replacement parts.
 
-The longer ambition in [Lince](../Lince.lingua) and [Workspace](../Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ) is to make physical form as changeable as software. A useful test of progress is how much work survives when we change the hardware. Can we change a wire into a copper track, a purchased carrier into our own board, or eventually an electrical link into an optical one while keeping the rest of the machine useful?
+The longer ambition in [Lince](../../Lince.lingua) and [Workspace](../../Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ) is to make physical form as changeable as software. A useful test of progress is how much work survives when we change the hardware. Can we change a wire into a copper track, a purchased carrier into our own board, or eventually an electrical link into an optical one while keeping the rest of the machine useful?
 
 ## Three phases
 
@@ -17,7 +17,7 @@ Commodity and Custom share one [verification inventory](Delivery.lingua). Their 
 
 Use [Ailuros Project in Workspace](Authoring.lingua) as the front door for Commodity and Custom. A builder must be able to start from a blank project, make the editable sources, run checks, save, reopen and prepare a handoff through Lince. Lince can call a qualified tool behind a button. The builder should never have to switch to a second editor, type a command or assemble the archive by hand to finish it.
 
-See [Final](../final/Ailuros.md) for open work. Each numbered stage through 23 identifies the Rust work, the control that exposes it and a test. Implement a complete usable operation at a time. A library function, a static viewer or a successful run of a prepared example leaves authoring unfinished.
+See [Final](../Ailuros.md) for open work. Each numbered stage through 23 identifies the Rust work, the control that exposes it and a test. Implement a complete usable operation at a time. A library function, a static viewer or a successful run of a prepared example leaves authoring unfinished.
 
 ## How to implement and verify a change
 
@@ -96,5 +96,5 @@ The first four statements are checkboxes like any other. Each is proven by a jou
 - [x] **Change it.** Follow one edit through the affected cutout, cable, copper, firmware and tests. Keep older evidence attached to its inputs. Interrupt an edit and recover the last accepted revision.
 - [x] **Check it.** Keep requirements, predictions, measurements and decisions independently inspectable. Report uncertainty and missing evidence. A successful simulation leaves physical validation open.
 - **Keep building independently.** From Custom onward, have another builder change the design and repeat the required checks without the optional suppliers, tools or accounts. Trace each claim to [evidence for that revision](Openness.lingua).
-- **Keep using it.** Hand the project to another builder. Replace a unit with the power off, identify it, check its capabilities and recover the working session. Keep real actions separate from replay and undo. Use [20](20-acceptance.lingua) for the moving machine and [Geist](../../../crates/cell/GEIST.md#review-a-private-engineering-change) for delegated work.
+- **Keep using it.** Hand the project to another builder. Replace a unit with the power off, identify it, check its capabilities and recover the working session. Keep real actions separate from replay and undo. Use [20](20-acceptance.lingua) for the moving machine and [Geist](../../../../crates/cell/GEIST.md#review-a-private-engineering-change) for delegated work.
 } r_3GWVNS7CR7DSMGT4NQ26GKJ8D3

@@ -1,4 +1,4 @@
-//! The [blinking lamp](../../../institute/trails/ailuros/Blink.lingua)'s trigger: a stateful
+//! The [blinking lamp](../../../institute/trails/final/ailuros/Blink.lingua)'s trigger: a stateful
 //! mixed-signal capability declared beside a model's electrical primitives (Behavior, "Add the
 //! blinking lamp trigger as a separate mixed-signal capability alongside the electrical
 //! primitives").

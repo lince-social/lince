@@ -29,7 +29,7 @@ const MEMBERS: [&str; 7] = [
 
 fn package() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ailuros/examples/Divider.ailuros")
+        .join("../../institute/trails/final/ailuros/examples/Divider.ailuros")
 }
 
 /// Read one member straight out of the reference zip.

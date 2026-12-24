@@ -1,4 +1,4 @@
-//! Ailuros 08 "The moving computer" (`institute/trails/ailuros/08-dynamics.lingua`).
+//! Ailuros 08 "The moving computer" (`institute/trails/final/ailuros/08-dynamics.lingua`).
 //!
 //! [`base_motion`] holds the plan's named test: its "Synthetic checks" and "Evidence". The
 //! Record's own numbers, quoted:

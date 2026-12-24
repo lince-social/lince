@@ -1,6 +1,6 @@
 # Design
 
-[Final](README.md) · [Shared controls](../design/Design-System.md) · [Component index](../design/31-Index.md) · [Review vocabulary](../design/Review.md#start)
+[Final](README.md) · [Shared controls](design/Design-System.md) · [Component index](design/31-Index.md) · [Review vocabulary](design/Review.md#start)
 
 <a id="design-round"></a>
 
@@ -13,17 +13,17 @@
 
 ## With the owner
 
-Start with the real component in the owner's workspace. Watch one task without giving hints. Keep the original intact and put two editable notes, a small grouped alternative and the conversation within reach. Compare the same state, size, language and theme. Record the first wrong turn, the consequence, one change to try, what must survive and what would disprove the idea. Keep choices local. See the [workspace controls](../design/Review.md#setup) and [field guide](../design/30-Direction.md).
+Start with the real component in the owner's workspace. Watch one task without giving hints. Keep the original intact and put two editable notes, a small grouped alternative and the conversation within reach. Compare the same state, size, language and theme. Record the first wrong turn, the consequence, one change to try, what must survive and what would disprove the idea. Keep choices local. See the [workspace controls](design/Review.md#setup) and [field guide](design/30-Direction.md).
 
 <a id="pilot"></a>
 
 ### First session · Organ Castle
 
 - [ ] Ask “Someone gave you a pairing code. Where would you enter it? Which press actually adds them?” Stop before submission. Use a disposable fixture for actual writes.
-- [ ] **Find the task.** Search for [contact](../design/replays/25-lookup.case). Check Organ's position behind Trust and Configuration and the [empty Contacts page](../design/replays/25-contact-setting.case). Try a direct route without losing the library or the expert command.
+- [ ] **Find the task.** Search for [contact](design/replays/25-lookup.case). Check Organ's position behind Trust and Configuration and the [empty Contacts page](design/replays/25-contact-setting.case). Try a direct route without losing the library or the expert command.
 - [ ] **Identify the destination.** Compare a stable page name and a labeled switcher against the wrapping header. Preserve Local settings, Organs, Nearby, Add contact, My devices, Mail, Discovery and Public profile. Keep Reconnect with connection state and credits reachable as information. Check the cost of switching between frequent destinations.
 - [ ] **Distinguish input from submission.** Compare pasting a code, reading a QR image and scanning with a camera. Try revealing camera choice only on the scan path. Check whether the person predicts that Scan fills the code and Add known contact commits. Check Enter, cancellation, focus return and retention of *Luna* and pasted text.
-- [ ] **Resize both ways.** Repeat the [364 px](../design/replays/26-limit-364.case) to [363 px](../design/replays/26-limit-363.case) transition. Check the [jump](../design/evidence/dec16/contact-363.png) and [hidden Scan](../design/frames/scan-hidden.png). Keep the active destination anchored as other links move. Verify focus order, full labels and draft retention in the native component.
+- [ ] **Resize both ways.** Repeat the [364 px](design/replays/26-limit-364.case) to [363 px](design/replays/26-limit-363.case) transition. Check the [jump](design/evidence/dec16/contact-363.png) and [hidden Scan](design/frames/scan-hidden.png). Keep the active destination anchored as other links move. Verify focus order, full labels and draft retention in the native component.
 
 <a id="acceptance"></a>
 
@@ -36,7 +36,7 @@ Use a normal workspace layout with an unrelated item, one real Organ Castle and 
 3. Save and add a copy by conversation. Click each Scan control. Save again by hand from the selection. Reopen the result and check text, local styling, geometry, grouping and targets. No camera opens and no contact is added.
 4. Try a stale edit, a different thread and a stopped operation. Check the refusal and undo one completed agent edit while preserving the human change.
 
-Use the [field guide's acceptance checks](../design/30-Direction.md#verify-a-normal-conversation-from-start-to-finish). Verify the mapping between the live control and the editable part, including clipped bounds, token source and override scope where available. Refresh the permitted region after a visual change. Check whether the selected model received the updated frame. Record any step that needed a human to inspect the result.
+Use the [field guide's acceptance checks](design/30-Direction.md#verify-a-normal-conversation-from-start-to-finish). Verify the mapping between the live control and the editable part, including clipped bounds, token source and override scope where available. Refresh the permitted region after a visual change. Check whether the selected model received the updated frame. Record any step that needed a human to inspect the result.
 
 Record the build, visible result, saved membership, action history, permission prompts and manual interventions. **Zero setup trips, zero copied identifiers and zero manual repairs** are the completion criteria. A first access decision when needed and an actual design choice are legitimate conversation turns. A human performing a missing agent step leaves that step open.
 
@@ -51,16 +51,16 @@ Record the build, visible result, saved membership, action history, permission p
 
 ## Following sessions
 
-Bring only the open composition questions into the [native session](#desk). If a problem has a clear, reusable correction, send it to the [shared control work](../design/Design-System.md#controls). Keep the consequence order in [24 · Verification](../design/24-Verification.lingua) and the principles in [30 · Direction](../design/30-Direction.lingua).
+Bring only the open composition questions into the [native session](#desk). If a problem has a clear, reusable correction, send it to the [shared control work](design/Design-System.md#controls). Keep the consequence order in [24 · Verification](design/24-Verification.lingua) and the principles in [30 · Direction](design/30-Direction.lingua).
 
 - [ ] **Record Castle and comparison studies.** Check whether the person can predict the receiving field, the revision being adopted and the result that will survive reopening. Compare alternative arrangements only where that prediction still fails.
-- [ ] **Organ and [Electrothermal feedback](../design/Review.md#g34).** Try the smallest header, entry method or two-reading comparison that answers the question. Check narrow widths and the route back.
-- [ ] **[Sync](../design/frames/sync-castle.png), [Karma](../design/frames/karma-castle.png) and [Transfer](../design/frames/transfer-castle.png).** Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert.
-- [ ] **[Fiote follow-up](Fiote.md), [Edit](../design/Review.md#g59) and [simple Sands](../design/31-Index.md).** Recheck the redesigned Fiote in use. Follow the thread into management, interrupt an operation and check that the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy will respond and which pieces Save will include.
+- [ ] **Organ and [Electrothermal feedback](design/Review.md#g34).** Try the smallest header, entry method or two-reading comparison that answers the question. Check narrow widths and the route back.
+- [ ] **[Sync](design/frames/sync-castle.png), [Karma](design/frames/karma-castle.png) and [Transfer](design/frames/transfer-castle.png).** Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert.
+- [ ] **[Fiote follow-up](Fiote.md), [Edit](design/Review.md#g59) and [simple Sands](design/31-Index.md).** Recheck the redesigned Fiote in use. Follow the thread into management, interrupt an operation and check that the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy will respond and which pieces Save will include.
 
 <a id="rules"></a>
 
-Follow the [review criteria](../design/Review.md#rules). Prioritize wrong targets, lost work and misleading acceptance, then readability, discovery, space for the subject and meaning across tools. Pair a behavioral assertion with a visual check and a human task for each high-impact change.
+Follow the [review criteria](design/Review.md#rules). Prioritize wrong targets, lost work and misleading acceptance, then readability, discovery, space for the subject and meaning across tools. Pair a behavioral assertion with a visual check and a human task for each high-impact change.
 
 <a id="journeys"></a>
 

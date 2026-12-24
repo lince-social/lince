@@ -1,4 +1,4 @@
-//! The lamps of the room: the [blinking lamp](../../../../../institute/trails/ailuros/Blink.lingua)
+//! The lamps of the room: the [blinking lamp](../../../../../institute/trails/final/ailuros/Blink.lingua)
 //! solved as a circuit, and its timed behavior on the kernel's event agenda.
 //!
 //! **A copy is one lamp.** Each copy the room places owns one [`Lamp`]. While it runs **in

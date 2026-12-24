@@ -161,11 +161,11 @@ const KEY: &str = "ailuros.project.v1";
 /// counts the bytes it actually streams, so a container that claims less is still refused here.
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
 
-/// The divider example the plan publishes (`institute/trails/ailuros/examples/Divider.ailuros`),
+/// The divider example the plan publishes (`institute/trails/final/ailuros/examples/Divider.ailuros`),
 /// carried in the binary: **Open example** reads no file and needs no source tree.
 const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 ));
 
 /// The embedded example archive's bytes: an asset the driver digests for a measurement's record.
@@ -177,7 +177,7 @@ pub(crate) fn example_bytes() -> &'static [u8] {
 const EXAMPLE_NAME: &str = "Divider.ailuros";
 pub(super) const STUDY_EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 ));
 
 /// The name a copy of the example takes when none was typed.

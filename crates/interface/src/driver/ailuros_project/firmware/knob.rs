@@ -1,5 +1,5 @@
 //! **Bench firmware**: turn a virtual knob and watch Rust respond (`bench_firmware`,
-//! `institute/trails/ailuros/14-firmware.lingua`, the first checkbox of "Turn a virtual knob").
+//! `institute/trails/final/ailuros/14-firmware.lingua`, the first checkbox of "Turn a virtual knob").
 //!
 //! **A separate simulated circuit.** `Open bench circuit` opens a circuit of its own, apart from the
 //! project's sheet: a 3.3 V supply across the 10 kΩ linear track of Potentiometer.lingua, whose

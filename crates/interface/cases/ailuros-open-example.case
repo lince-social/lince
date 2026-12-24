@@ -1,6 +1,6 @@
 # Ailuros Authoring, the builder's route step 2: "Offer examples as deliberate copies. Never
 # populate a blank design with example parts." **Open example** opens a copy of the published
-# divider (`institute/trails/ailuros/examples/Divider.ailuros`, carried in the binary) as a new
+# divider (`institute/trails/final/ailuros/examples/Divider.ailuros`, carried in the binary) as a new
 # project of its own, and its sheet's terminals are the example's: J1.2 on the SENSE net with R1.2
 # and R2.1. **New project** afterwards starts blank and says no example parts were added.
 case ailuros_open_example

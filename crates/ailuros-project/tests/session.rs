@@ -1617,7 +1617,7 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
 
     const STUDY: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
     );
     let hex = |bytes: &[u8]| -> String {
         Sha256::digest(bytes)
@@ -1753,11 +1753,11 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
 /// The published examples, which an earlier writer (the script in `Divider.lingua`) produced.
 const CARD_ARCHIVE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 const STUDY_ARCHIVE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 );
 
 /// Every member of an archive, by path.
@@ -2713,7 +2713,8 @@ fn a_snapshot_uses_each_bounded_verified_stream_exactly_once() {
     use std::{collections::BTreeSet, io::{Cursor, Read}, path::Path};
 
     const STUDY: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
     );
     const DECK: &str = "experiments/divider.cir";
     struct Once {

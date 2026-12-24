@@ -2458,7 +2458,7 @@
    ]
   },
   {
-   "item": "04-solids.lingua#82dbcc17594b",
+   "item": "04-solids.lingua#c7069c8d9b87",
    "record": "r_N9BR7NVDCE0NJBJTYWH6AJA9M9",
    "action": "Select and ship the evaluator after independent trials",
    "module": "crates/laboratory/src/bracket/kernels.rs",
@@ -3973,7 +3973,7 @@
    ]
   },
   {
-   "item": "06-materials.lingua#49386984724e",
+   "item": "06-materials.lingua#2a8f05b4262e",
    "record": "r_JJJPF5R529BA39P5NKT2KJY7ZK",
    "action": "Preview a material change and reconcile only confirmed stock",
    "module": "crates/interface/src/driver/ailuros_project/part/materials/revisions.rs",
@@ -14383,7 +14383,7 @@
    "module": "crates/interface/src/driver/ailuros_project/delivery.rs",
    "ui": "Workspace → Ailuros Project Castle → Project → Deliver, Prepare handoff; Delivery",
    "capability": "manufacturing delivery and independent IPC-2581C readback",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The board delivery presents parts, materials, tolerances, inspection, readback and dependencies together and reads the accepted layout back",
@@ -14515,7 +14515,7 @@
    "module": "crates/interface/src/driver/ailuros_project/delivery.rs",
    "ui": "Workspace → Ailuros Project Castle → Project → Deliver, Tolerance class, Prepare handoff; Delivery → Delivery preview, Delivery drawing, Delivery readback, Publish delivery",
    "capability": "one coherent manufacturing set under release/: IPC-2581C with independent readback and the delivery drawings in canonical SVG",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The delivered files review on two layers and extend beyond them",
@@ -14686,7 +14686,7 @@
    "module": "crates/interface/src/driver/ailuros_project/delivery/accepted.rs",
    "ui": "Workspace → Ailuros Project Castle → Project → Prepare handoff; Delivery → Inspection step, Inspection observed, Record inspection, Publish delivery, Restore delivery; Board → Part, Flip part, Move part",
    "capability": "manufacturing delivery, independent IPC-2581C readback and the accepted release under release/",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The board delivery reads back three placements, three plated component holes, one via and three connected groups; a reflected R1 and a broken path fail with the summaries matched; a flipped R1 or a turned R2 after review blocks publication and the last accepted delivery is restored",
@@ -15043,7 +15043,7 @@
    ]
   },
   {
-   "item": "19-manufacturing.lingua#257da639d228",
+   "item": "19-manufacturing.lingua#5949e617d7b9",
    "record": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76",
    "action": "Plan shortages and reserve reviewed lots",
    "module": "crates/interface/src/driver/ailuros_project/delivery/shop/work.rs",
@@ -15115,7 +15115,7 @@
    "module": "crates/interface/src/driver/ailuros_project/delivery/drawing.rs",
    "ui": "Workspace → Ailuros Project Castle → Project → Deliver, Tolerance class, Prepare handoff; Delivery → Delivery drawing; Part → New part, Constrain sketch, Extrude, Cut hole, Add chamfer, Accept change",
    "capability": "dimensioned drawings of 04 parts under ISO 2768-1 general tolerances",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "A part made through the Part group's changes is drawn with every dimension toleranced, drawn between its endpoints, inspected, called out and cut from its stock",
@@ -18076,7 +18076,7 @@
    "optional": "Custom can use purchased chips. Physical design becomes required if the selected implementation relies on this process."
   },
   {
-   "item": "23-silicon.lingua#bacc870c51d3",
+   "item": "23-silicon.lingua#4bfac65c2e64",
    "record": "r_RSYMMPR92FWSNPPPQ9B9WQ3231",
    "action": "Follow a signal to editable contacts and conductors",
    "module": "crates/interface/src/driver/ailuros_project/logic/physical/geometry.rs",
@@ -18457,7 +18457,7 @@
    "module": "crates/interface/src/driver/ailuros_project.rs",
    "ui": "Workspace → Ailuros Project Castle → New project, Add, New component, Save revision, Open, Undo",
    "capability": "native session, package writer and reader",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "A blank project is authored, saved and reopened through the installed controls",
@@ -18586,7 +18586,7 @@
    "module": "crates/interface/src/driver/ailuros_project/project.rs",
    "ui": "Workspace → Ailuros Project Castle → Implementations, History, Save revision",
    "capability": "session journal, ledger and package writer",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "An interrupted save keeps the last accepted revision whole",
@@ -18646,7 +18646,7 @@
    "module": "crates/interface/src/driver/requirements.rs",
    "ui": "Workspace → Ailuros Project Castle → Requirements, Dependency review, Implementations",
    "capability": "requirements tie, dependency review and evidence roles",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "Requirements are tied and reported with their source Record",
@@ -18748,7 +18748,7 @@
    "module": "crates/interface/src/files.rs",
    "ui": "Files explorer and drop onto Workspace",
    "capability": "bounded package reader and file grants",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "An opened or dropped project places the Castle with its grant",
@@ -18814,7 +18814,7 @@
    "module": "crates/interface/src/driver/ailuros_project.rs",
    "ui": "Workspace → Ailuros Project Castle → Inspector, keyboard",
    "capability": "Content roles, focus and selection",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The selection is reached and left by keys alone",
@@ -19021,7 +19021,7 @@
    "module": "crates/journal/src/model",
    "ui": "Workspace → Ailuros Project Castle → Contents",
    "capability": "journal overlays",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "A saved member is staged in its session and only a source is written",
@@ -19066,7 +19066,7 @@
    "module": "crates/interface/src/driver/ailuros_project/superseded.rs",
    "ui": "Workspace → Ailuros Project Castle → Implementations, History",
    "capability": "session ledger",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "A late result is inspected against its inputs and never replaces a newer one",
@@ -19438,7 +19438,7 @@
    "module": "crates/interface/src/driver/ailuros_project/tools/check.rs",
    "ui": "Workspace → Ailuros Project Castle → Tools → Run KiCad check",
    "capability": "isolated workers",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "Opening a project dispatches nothing",
@@ -19621,7 +19621,7 @@
    "module": "crates/interface/src/driver/suite.rs",
    "ui": "drive --suite ailuros",
    "capability": "package reader",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The round trip runs on installed controls",
@@ -19714,7 +19714,7 @@
    "module": "crates/interface/src/driver/suite.rs",
    "ui": "drive --suite ailuros",
    "capability": "package writer interruption",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The real writer is stopped partway",
@@ -22291,7 +22291,7 @@
    "module": "crates/interface/src/driver/ailuros_project/bench.rs",
    "ui": "Workspace → Ailuros Project Castle → Bench, Sheet, Meter",
    "capability": "native bench solve and continuity",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "Bench first: checks agree after repair and the meter loads the circuit",
@@ -22333,7 +22333,7 @@
    "module": "crates/interface/src/driver/experiment/study.rs",
    "ui": "Workspace → Ailuros Project Castle → Parts, Meter, Operating point",
    "capability": "native operating point and model gaps",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The second builder wires a new load from the project library and the prediction matches the native solve",
@@ -22432,7 +22432,7 @@
    "module": "crates/interface/src/driver/suite.rs",
    "ui": "drive --suite ailuros",
    "capability": "the gate's named tests",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "The two journeys pass",
@@ -22756,7 +22756,7 @@
    "module": "crates/interface/src/driver/suite.rs",
    "ui": "drive --suite ailuros",
    "capability": "the Commodity journey",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "Built empty, saved, reopened clean, J1.2 to A2, both loads, no live access",
@@ -22816,7 +22816,7 @@
    "module": "crates/interface/src/driver/suite.rs",
    "ui": "drive --suite ailuros",
    "capability": "the Custom journey",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "Board, mount, J1 repair, thermal study and delivery on a clean installation",
@@ -28096,7 +28096,7 @@
    "module": "crates/interface/src/driver/ailuros_project/kept.rs",
    "ui": "Workspace → Ailuros Project Castle → Dependencies → Keep result, Cite kept result, Follow decision",
    "capability": "kept results and the drive report",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "A kept result stores recipe, read set, fixture, build and provider, input order, seed, expected and observed values, first divergence and artifact digests, derived",
@@ -28354,7 +28354,7 @@
    "module": "crates/interface/src/driver/ailuros_project/openness.rs",
    "ui": "Workspace → Ailuros Project Castle → Dependencies → Withhold dependency; Project → Fork, Prepare handoff, Save revision",
    "capability": "dependency review and handoff",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "A recipient with no optional service, no local library and no token checks every required operation and acquires no live authority",
@@ -29260,7 +29260,7 @@
    "module": "crates/interface/src/driver/experiment/view/clock.rs",
    "ui": "Workspace → Ailuros Project Castle → Bench → As wired, Attach meter, Choose control, Adopt setting, Undo, Transfer state, Reset bench run; Bench run, Control journal, Last gesture, Wire preview, Meter reading",
    "capability": "bench controls scheduled on the one simulation clock (17) with a journal, gestures, adoption, momentary input and pause on structural edits",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
      "claim": "Every control is stamped and delivered by the common clock, journalled, adopted only as one undoable edit, and the run pauses on a structural edit until a valid transfer or a reset",
@@ -29305,7 +29305,7 @@
    "module": "crates/interface/src/driver/experiment/view/latency.rs",
    "ui": "Workspace → Ailuros Project Castle → Bench → Choose control, Meter reading; Bench run, Bench timing, Bench latency",
    "capability": "budgeted bench solves with wall time, simulation time, solver steps and stale sample age kept apart, and a measured input-to-presented-reading latency",
-   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "fixture": "institute/trails/final/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "open": [
     "the 95th percentile on a recorded reference machine is a trial (Trials.lingua)"
    ],

@@ -25,4 +25,4 @@ Open work across Lince. Start with the next feature that has results or a check 
 
 ## Reference material
 
-The [design system](../design/Design-System.md), [review glossary](../design/Review.md), [component index](../design/31-Index.md) and [Fiote guide](../design/30-Direction.md) describe how to review the interface. The [Ailuros specification](../ailuros/Ailuros.lingua) and [delivery contract](../ailuros/Delivery.lingua) supply the test inventory. [Geist acceptance](../../../crates/cell/GEIST-ACCEPTANCE.md) defines the evidence required for the audit.
+The [design system](design/Design-System.md), [review glossary](design/Review.md), [component index](design/31-Index.md) and [Fiote guide](design/30-Direction.md) describe how to review the interface. The [Ailuros specification](ailuros/Ailuros.lingua) and [delivery contract](ailuros/Delivery.lingua) supply the test inventory. [Geist acceptance](../../../crates/cell/GEIST-ACCEPTANCE.md) defines the evidence required for the audit.

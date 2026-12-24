@@ -55,7 +55,7 @@ use sha2::{Digest, Sha256};
 pub const RECORD: &str = "crates/interface/verification/ailuros.json";
 /// The trail's pages, relative to the repository root.
 #[cfg(test)]
-pub const TRAIL: &str = "institute/trails/ailuros";
+pub const TRAIL: &str = "institute/trails/final/ailuros";
 
 /// One checklist item of a page.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -441,7 +441,7 @@ macro_rules! page {
             $name,
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../institute/trails/ailuros/",
+                "/../../institute/trails/final/ailuros/",
                 $name
             )),
         )
@@ -490,7 +490,7 @@ pub const PAGES: &[(&str, &str)] = &[
 ];
 const TRIALS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/Trials.lingua"
+    "/../../institute/trails/final/ailuros/Trials.lingua"
 ));
 
 /// The built-in record checked against the built-in pages and the bundled `cases`, before the

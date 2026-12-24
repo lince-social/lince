@@ -1,5 +1,5 @@
 //! **Board binding**: the selected controller occurrence bound to the verified board revision, and
-//! each source assignment followed to its connector (`institute/trails/ailuros/14-firmware.lingua`,
+//! each source assignment followed to its connector (`institute/trails/final/ailuros/14-firmware.lingua`,
 //! "Bind the selected occurrence to the verified board revision, pin map, bus, clock, memory and
 //! voltage domains. Follow a source assignment through the package pin, pad and net to its
 //! connector. Explain conflicts before compiling").
@@ -706,7 +706,7 @@ mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
     /// `Define connector` J1 on `design` with `contacts`, as Ailuros 02 records it.

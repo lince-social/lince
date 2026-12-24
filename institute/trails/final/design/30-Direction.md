@@ -1,8 +1,8 @@
 # One design session with Fiote
 
-[Design system](Design-System.md) · [Work order](../final/README.md) · [Later sessions](../final/Design.md#in-lince) · [Workspace capabilities](Review.md#setup) · [Organ pilot](../final/Design.md#pilot) · [Component index](31-Index.md) · [Fiote follow-ups](../final/Fiote.md)
+[Design system](Design-System.md) · [Work order](../README.md) · [Later sessions](../Design.md#in-lince) · [Workspace capabilities](Review.md#setup) · [Organ pilot](../Design.md#pilot) · [Component index](31-Index.md) · [Fiote follow-ups](../Fiote.md)
 
-Use this guide to compare layouts together. [Final](../final/Fiote.md) tracks the remaining Fiote checks. The [original Fiote specification](https://github.com/lince-social/lince/blob/2594d1f155ede631708fc8840a3d102e1355eeea/institute/trails/design/Fiote.md) explains the F1–F4 references in the regression cases.
+Use this guide to compare layouts together. [Final](../Fiote.md) tracks the remaining Fiote checks. The [original Fiote specification](https://github.com/lince-social/lince/blob/2594d1f155ede631708fc8840a3d102e1355eeea/institute/trails/design/Fiote.md) explains the F1–F4 references in the regression cases.
 
 [Connect and talk](#talk) · [Build beside the conversation](#build) · [Use the four examples offline](#examples) · [Run the signed-in trial](#doit)
 
@@ -80,7 +80,7 @@ Fiote can place editable notes, text and Squares, link a Square to show or hide 
 
 ## Use the four examples offline
 
-Download the examples or the desktop bundle from a [matching Fiote run](../../../.github/workflows/fiote.yml). In a test workspace open **Custom Castles** and use the info button to find its folder. Copy the `.castle` files there, keeping any existing files. Choose **Refresh custom Castles from disk**. The scripted sessions saved these components.
+Download the examples or the desktop bundle from a [matching Fiote run](../../../../.github/workflows/fiote.yml). In a test workspace open **Custom Castles** and use the info button to find its folder. Copy the `.castle` files there, keeping any existing files. Choose **Refresh custom Castles from disk**. The scripted sessions saved these components.
 
 | Choose | File | Try it |
 |---|---|---|
@@ -89,7 +89,7 @@ Download the examples or the desktop bundle from a [matching Fiote run](../../..
 | Travel card | `travel-card.castle` | Replace **Madrid** with your destination. **Flight** and **Hotel** show and hide different details. |
 | Groceries | `groceries.castle` | Type into either item. Hide it, edit the other and bring the first back. |
 
-The [scripted conversation](../../../crates/interface/cases/fiote-workspace.case) and [restart](../../../crates/interface/cases/fiote-workspace-reopen.case) exercise the native controls, provider protocol and local edits. The earlier [manual replay](evidence/workspace/desk.case) left the request unsent. The [signed-in session](#doit) checks the choice and quality of the work by your own model.
+The [scripted conversation](../../../../crates/interface/cases/fiote-workspace.case) and [restart](../../../../crates/interface/cases/fiote-workspace-reopen.case) exercise the native controls, provider protocol and local edits. The earlier [manual replay](evidence/workspace/desk.case) left the request unsent. The [signed-in session](#doit) checks the choice and quality of the work by your own model.
 
 <a id="prepare"></a>
 
@@ -109,7 +109,7 @@ The [scripted conversation](../../../crates/interface/cases/fiote-workspace.case
 
 **Before the signed-in trial.** In **Settings → Providers**, open the account and choose **Check** to list its models. **Send a test message** makes a separate request. In **Fiotes**, open the participant, choose **Model**, turn it on if needed, and choose **Save changes**. Wait for **Saved** and reopen the Fiote to check the choice. To change a ready Fiote later, go to **Settings → Fiotes → Change model** beside its name, pick a model and choose **Save changes**. In a conversation, **… → Thread details → Who answers** shows what that thread uses. Choose **Use Fiote's settings again** to remove its override. Reopen details before sending the next message.
 
-[Connection choices](../../../crates/fiote/src/communication/adapters.rs) · [Providers](../../../crates/fiote-castle/src/session/settings/providers.rs) · [Connection check](../../../crates/fiote/src/communication/check.rs) · [Native tool registration](../../../crates/cell/src/fiote.rs)
+[Connection choices](../../../../crates/fiote/src/communication/adapters.rs) · [Providers](../../../../crates/fiote-castle/src/session/settings/providers.rs) · [Connection check](../../../../crates/fiote/src/communication/check.rs) · [Native tool registration](../../../../crates/cell/src/fiote.rs)
 
 ## A brief to give the native Fiote
 
@@ -141,23 +141,23 @@ Access belongs to this Fiote, thread and workspace until revoked or Lince closes
 
 **Using the native conversation.** Select the source before sending. When matching Castles appear, hover to locate the right one and choose **Allow here** above the composer. A source Castle stays read-only. To resume an existing sketch, select all the Sands of its group. A request in another conversation appears under **Needs you**. Each Fiote needs its own decision.
 
-Once approved, open **Workspace access** under the thread title to **Share sketch view**, **Stop sharing view** or **Revoke access**. You can also revoke from **Settings → Permissions**. **Stop**, beside Send, interrupts pending work and keeps completed edits. With several replies it lists each Fiote and **Stop all**. You can ask Fiote to undo a particular edit in this session. The [native tool](../../../crates/cell/src/fiote/workspace_tool.rs) gets the conversation identity directly from Lince.
+Once approved, open **Workspace access** under the thread title to **Share sketch view**, **Stop sharing view** or **Revoke access**. You can also revoke from **Settings → Permissions**. **Stop**, beside Send, interrupts pending work and keeps completed edits. With several replies it lists each Fiote and **Stop all**. You can ask Fiote to undo a particular edit in this session. The [native tool](../../../../crates/cell/src/fiote/workspace_tool.rs) gets the conversation identity directly from Lince.
 
 ### Give Fiote a view of the actual result
 
 Ask which note can be read in the [overlapping arrangement](evidence/workspace/overlap.png), then move it to the [separated position](evidence/workspace/notes.png). Both values exist in both states. Fiote must distinguish the frames, identify what obscures the note and check the result again after moving it.
 
-For a visual task, use a fresh, bounded view of the chosen surface, with its visible clipping and relevant overlays. Bind it to the current page, camera, scale and revision. Mask unrelated and protected content before sharing. If the model cannot receive images, label any findings based only on control data. A manual [Park region capture](../../../crates/interface/src/desktop.rs) via [Attach files or Paste image](../../../crates/boards/src/threads/composer.rs) can help diagnose the problem. It cannot count as automatic feedback.
+For a visual task, use a fresh, bounded view of the chosen surface, with its visible clipping and relevant overlays. Bind it to the current page, camera, scale and revision. Mask unrelated and protected content before sharing. If the model cannot receive images, label any findings based only on control data. A manual [Park region capture](../../../../crates/interface/src/desktop.rs) via [Attach files or Paste image](../../../../crates/boards/src/threads/composer.rs) can help diagnose the problem. It cannot count as automatic feedback.
 
 <a id="doit"></a>
 
 ## Verify a normal conversation from start to finish
 
-For the [remaining Fiote checks](../final/Fiote.md#remaining), first verify your chosen model after restarting. For an installed agent, check the saved folder and model and send one harmless message. For a model provider, [build a card](#build), edit a note, request a second change, save and reopen a copy. Check each button on both cards.
+For the [remaining Fiote checks](../Fiote.md#remaining), first verify your chosen model after restarting. For an installed agent, check the saved folder and model and send one harmless message. For a model provider, [build a card](#build), edit a note, request a second change, save and reopen a copy. Check each button on both cards.
 
 **Voice is separate.** In **Settings → Voice** choose your input and output. **Check microphone (3 seconds)** reports the level and discards the sample. With the English voice installed, **Test speaker** plays a fixed phrase. **Stop test** or leaving the page ends the test. For a one-time grant, use **Settings → Permissions → Allow one voice action**. **Cancel voice permission** withdraws that grant and stops the action it started.
 
-During the Organ pilot, try the [workspace scenario](../final/Design.md#acceptance) with the shipped tool registry. Start with no prepared notes, candidate, library, custom behavior or Laboratory window. Use invented values. Keep an unrelated placement near the work.
+During the Organ pilot, try the [workspace scenario](../Design.md#acceptance) with the shipped tool registry. Start with no prepared notes, candidate, library, custom behavior or Laboratory window. Use invented values. Keep an unrelated placement near the work.
 
 | Check | Pass condition |
 |---|---|
@@ -168,7 +168,7 @@ During the Organ pilot, try the [workspace scenario](../final/Design.md#acceptan
 | Save and reuse | Change the human selection to the unrelated item. Save the known candidate through chat. Reopen the file and verify its members, content, editable text, style, positions, grouping and local targets. Repeat via the selection command. The unrelated item stays out. |
 | Interrupt | Stop during a pending write. Revoke access and attempt another harmless change. Test a second thread, a workspace switch and a stale control. Check all mutation paths and confirm the original, unrelated placements and other workspace remain unchanged. |
 
-Record any request for manual setup, repeated permission, person-supplied capture or physical rescue. Each one identifies the operation that still needs work. Keep the original, observed failure, applicable rule, accepted sketch, unresolved states and [implementation note](../final/Design.md#handoff) together in the workspace.
+Record any request for manual setup, repeated permission, person-supplied capture or physical rescue. Each one identifies the operation that still needs work. Keep the original, observed failure, applicable rule, accepted sketch, unresolved states and [implementation note](../Design.md#handoff) together in the workspace.
 
 <a id="contract"></a>
 
@@ -180,15 +180,15 @@ Record any request for manual setup, repeated permission, person-supplied captur
 
 | Capability | Implementation | Behavior to protect |
 |---|---|---|
-| [Delivery](Review.md#isolation) | [Event scopes](../../../crates/content/src/reactive.rs), [Square dispatch](../../../crates/sands/src/sand.rs) and the [Area test](../../../crates/interface/cases/design-isolation.case) | Check the exact recipient IDs, including a hidden detail. Move a target after registration. One press should reach each permitted target once and none across an isolating edge. Reopen with an intentional broadcast. |
-| [Save](Review.md#save) | [Stage selection](../../../crates/stage/src/shell/select.rs), [Castle round trips](../../../crates/interface/src/castles.rs) and [library guards](../../../crates/interface/src/geist/coverage_tests/library_tests.rs) | Use the [selection case](../../../crates/interface/cases/design-selection.case). Require a saved pair and the same membership on Add. Change one included child during naming. A stale preview must preserve the name and write nothing. |
-| [Conversation](Review.md#fiote) | [Scripted Fiote turns](../../../crates/cell/tests/geist/fiote_turn.rs), [control coverage](../../../crates/interface/src/geist/coverage_tests/controls_tests.rs) and [Canvas tests](../../../crates/engine/tests/canvas.rs) | Run a whole request through the native registry. Verify target retention across composer focus, authorization, creation, one save after a retry and interruption before a late write. Repeat from another thread. Follow with the signed-in run above. |
+| [Delivery](Review.md#isolation) | [Event scopes](../../../../crates/content/src/reactive.rs), [Square dispatch](../../../../crates/sands/src/sand.rs) and the [Area test](../../../../crates/interface/cases/design-isolation.case) | Check the exact recipient IDs, including a hidden detail. Move a target after registration. One press should reach each permitted target once and none across an isolating edge. Reopen with an intentional broadcast. |
+| [Save](Review.md#save) | [Stage selection](../../../../crates/stage/src/shell/select.rs), [Castle round trips](../../../../crates/interface/src/castles.rs) and [library guards](../../../../crates/interface/src/geist/coverage_tests/library_tests.rs) | Use the [selection case](../../../../crates/interface/cases/design-selection.case). Require a saved pair and the same membership on Add. Change one included child during naming. A stale preview must preserve the name and write nothing. |
+| [Conversation](Review.md#fiote) | [Scripted Fiote turns](../../../../crates/cell/tests/geist/fiote_turn.rs), [control coverage](../../../../crates/interface/src/geist/coverage_tests/controls_tests.rs) and [Canvas tests](../../../../crates/engine/tests/canvas.rs) | Run a whole request through the native registry. Verify target retention across composer focus, authorization, creation, one save after a retry and interruption before a late write. Repeat from another thread. Follow with the signed-in run above. |
 
-Keep the historical replays as evidence of the original behavior. Add separate positive cases for the changed build to the [native suite](../../../crates/interface/cases/). Preserve the first mandatory [Protein filter check](../../../crates/interface/cases/protein-filter.case) and the [narrow Edit check](../../../crates/interface/cases/edit-panel-narrow.case). A test suite running in Laboratory is independent of how a person starts a Fiote conversation.
+Keep the historical replays as evidence of the original behavior. Add separate positive cases for the changed build to the [native suite](../../../../crates/interface/cases/). Preserve the first mandatory [Protein filter check](../../../../crates/interface/cases/protein-filter.case) and the [narrow Edit check](../../../../crates/interface/cases/edit-panel-narrow.case). A test suite running in Laboratory is independent of how a person starts a Fiote conversation.
 
 ### Inspect and operate named controls through Geist
 
-Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in the conversation. `lince_geist` takes a `request` **string**. These are the inner requests, with the UID taken from the previous answer. Finish paging before opening another large response. Treat the currently attached desktop's description as authoritative.
+Use [the native tools](../../../../crates/transport/src/native/catalog/tools.rs) in the conversation. `lince_geist` takes a `request` **string**. These are the inner requests, with the UID taken from the previous answer. Finish paging before opening another large response. Treat the currently attached desktop's description as authoritative.
 
 | Question | Inner request or check |
 |---|---|
@@ -198,22 +198,22 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 | What part of the component is that? | `{"do":"read","call":{"owner":"desktop","member":"component","version":1,"subject":"UID"}}` returns the matching live paths, names, roles and sizes it can expose. |
 | Would this press require review? | Use `offer` with `write` true on the proposed call. For an advertised `activate`, provide owner `desktop`, version 1, subject UID and the **exact part array**. An offer checks the operation. It does not press the button. |
 
-1. Refer to the [live control catalogue](../../../crates/interface/src/geist/control.rs). Use only advertised members. For a note, check its current value, then use the field's `insert` or `replace` with text through the delegated behavior. Read it again. A note is a Sand. Editing an underlying Record through a document tool would be a different operation.
-2. Reuse the [behavior editor's](../../../crates/interface/src/geist/panel.rs) validation and the [Cell's delegation checks](../../../crates/cell/src/geist.rs). Today a draft must be saved and enabled before invocation. Let the host resolve the allowed operations and any necessary binding from the in-thread decision. Check the actual caller and current grant on execution. Fiote cannot enable its own revision or approve its own review. Cover the mutation paths available through other native tools as well. A binding alone does not restrict unrelated Canvas calls.
+1. Refer to the [live control catalogue](../../../../crates/interface/src/geist/control.rs). Use only advertised members. For a note, check its current value, then use the field's `insert` or `replace` with text through the delegated behavior. Read it again. A note is a Sand. Editing an underlying Record through a document tool would be a different operation.
+2. Reuse the [behavior editor's](../../../../crates/interface/src/geist/panel.rs) validation and the [Cell's delegation checks](../../../../crates/cell/src/geist.rs). Today a draft must be saved and enabled before invocation. Let the host resolve the allowed operations and any necessary binding from the in-thread decision. Check the actual caller and current grant on execution. Fiote cannot enable its own revision or approve its own review. Cover the mutation paths available through other native tools as well. A binding alone does not restrict unrelated Canvas calls.
 3. Invoke the granted binding with a distinct ticket for each intended operation. Retain that ticket for retries. The operator handles **Approve** or **Decline** where required. Read decision history and rediscover the resulting state. A page switch can replace every row. A `live/` suffix identifies a temporary instance. A disabled, private, ambiguous, replaced or manually controlled target is a reason to stop that action.
 4. Check an operator's interruption before the next step. A guard can catch a changed field during review. It cannot protect a decision made from an old note before the guard was taken. Compare the current value with the exact base of the proposed edit. Prefer a separate suggestion to overwriting concurrent work.
-5. Treat a normal press as potentially consequential. The [Organ page loop](../../../crates/sync/src/organ.rs) uses the same button helper as Reconnect. Check its actual review response. Only mark proven side-effect-free navigation as such. An agent calling a handler can succeed even when a popup intercepts a person's pointer.
+5. Treat a normal press as potentially consequential. The [Organ page loop](../../../../crates/sync/src/organ.rs) uses the same button helper as Reconnect. Check its actual review response. Only mark proven side-effect-free navigation as such. An agent calling a handler can succeed even when a popup intercepts a person's pointer.
 
-[Item discovery](../../../crates/interface/src/geist/workspace.rs) · [Request types](../../../crates/nucleus/src/geist.rs) · [Desktop routing](../../../crates/interface/src/geist.rs) · [Component read and edit](../../../crates/interface/src/geist/document.rs)
+[Item discovery](../../../../crates/interface/src/geist/workspace.rs) · [Request types](../../../../crates/nucleus/src/geist.rs) · [Desktop routing](../../../../crates/interface/src/geist.rs) · [Component read and edit](../../../../crates/interface/src/geist/document.rs)
 
 ### Place and edit the candidate through Canvas
 
-- Use `lince_describe` for `inspect-canvases` and `canvas`, then `lince_action` with the returned schemas. Select an explicit connected local target. Read `Registry` and `Inspect`, then page through `InspectElement` where available. Save placement, active workspace, size, position, parent and revision for each permitted piece. Respect [protected placements](../../../crates/interface/src/canvas_host/snapshot.rs) and missing parts. Do not extract secrets or coordinate-click through a refusal.
+- Use `lince_describe` for `inspect-canvases` and `canvas`, then `lince_action` with the returned schemas. Select an explicit connected local target. Read `Registry` and `Inspect`, then page through `InspectElement` where available. Save placement, active workspace, size, position, parent and revision for each permitted piece. Respect [protected placements](../../../../crates/interface/src/canvas_host/snapshot.rs) and missing parts. Do not extract secrets or coordinate-click through a refusal.
 - A granted desktop `workspace/add-item` can request a Store kind at the view center. Read back its actual placement and check that its bounds leave the source visible. Use `Move`, `Resize` and `Group` for layout. Test in a crowded workspace, with a second user edit between creation and placement. Do not identify the new member by list position. A selection group moves together. A layout parent owns reflow.
-- Use [targeted edits](../../../crates/nucleus/src/canvas/authoring.rs) on supported parts. Retain prior overrides when replacing a `SetPart` value. Do not issue a blanket reset. Use a unique request ID for each intended mutation and the current expected revision. After a timeout, look up the receipt for that ID. After a stale revision, inspect again and preserve any manual work. Compare the readback with the visible result. `Applied` and `Saved` are different outcomes. Use the matching receipt for supported undo, never a blind global undo.
-- For an optional behavior, name the input, target, event, consequence and recovery in the note first. A Protein can supply an authorized reading. A change goes through the relevant ordinary Action with its actual schema and permissions. For supported parts, `SetLink` routes an event and `SetBehavior` associates a part and event with an Action. Keep them disabled until a safe fixture needs them. [Native decoration](../../../crates/interface/src/canvas_host/native_parts.rs) can run the old click handler **and** the new one. Use a fresh passive part and verify one press produces one intended effect. Never test that on a real commit button.
+- Use [targeted edits](../../../../crates/nucleus/src/canvas/authoring.rs) on supported parts. Retain prior overrides when replacing a `SetPart` value. Do not issue a blanket reset. Use a unique request ID for each intended mutation and the current expected revision. After a timeout, look up the receipt for that ID. After a stale revision, inspect again and preserve any manual work. Compare the readback with the visible result. `Applied` and `Saved` are different outcomes. Use the matching receipt for supported undo, never a blind global undo.
+- For an optional behavior, name the input, target, event, consequence and recovery in the note first. A Protein can supply an authorized reading. A change goes through the relevant ordinary Action with its actual schema and permissions. For supported parts, `SetLink` routes an event and `SetBehavior` associates a part and event with an Action. Keep them disabled until a safe fixture needs them. [Native decoration](../../../../crates/interface/src/canvas_host/native_parts.rs) can run the old click handler **and** the new one. Use a fresh passive part and verify one press produces one intended effect. Never test that on a real commit button.
 
-[Canvas requests and receipts](../../../crates/nucleus/src/canvas.rs) · [Dispatch and origin](../../../crates/engine/src/canvas.rs) · [Inspector targeting](../../../crates/interface/src/canvas_host/inspector.rs) · [Undo history](../../../crates/interface/src/canvas_host/history.rs)
+[Canvas requests and receipts](../../../../crates/nucleus/src/canvas.rs) · [Dispatch and origin](../../../../crates/engine/src/canvas.rs) · [Inspector targeting](../../../../crates/interface/src/canvas_host/inspector.rs) · [Undo history](../../../../crates/interface/src/canvas_host/history.rs)
 
 <a id="practice"></a>
 
@@ -231,7 +231,7 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 
 **The two views overlap only partly.** Geist can tie a live control to a component name and size. Some inspector commands then require a unique name. Canvas native inspection can name several rows “Button” and report no text. Its measured boxes and local values for fill, border, gap, padding, radius, text and font size do not establish the fully resolved theme or final pixels. A Canvas placement alias and a desktop UID are different addresses. Never join solely by label, array order or guessed ID prefix.
 
-[Geist control inspection](../../../crates/interface/src/geist/control.rs) reports the live part, generation, bounds, clipped bounds and style. The `canvas_part` field is present when a native part can be identified. Resolve against the current placement and generation before editing. For a stale or protected row, stop and inspect again. The [signed-in trial](../final/Design.md#acceptance) checks whether the model can verify the actual result. [Drive](../../../crates/interface/src/driver/run.rs) can reproduce a failure separately in an isolated fixture.
+[Geist control inspection](../../../../crates/interface/src/geist/control.rs) reports the live part, generation, bounds, clipped bounds and style. The `canvas_part` field is present when a native part can be identified. Resolve against the current placement and generation before editing. For a stale or protected row, stop and inspect again. The [signed-in trial](../Design.md#acceptance) checks whether the model can verify the actual result. [Drive](../../../../crates/interface/src/driver/run.rs) can reproduce a failure separately in an isolated fixture.
 
 ### Save the right thing
 
@@ -239,14 +239,14 @@ Use [the native tools](../../../crates/transport/src/native/catalog/tools.rs) in
 
 | Route | What survives and what to verify |
 |---|---|
-| [Local Custom Castle](../../../crates/interface/src/castles.rs) · preferred for mixed sketches | Saves a selection and related saved items to a local file. Groups and linked Areas can widen the capture. Program windows are omitted. New placement, group and Area IDs on Add still permit references to shared data. Review what is included before saving. |
-| [Geist library operations](../../../crates/interface/src/geist/features.rs) · same library | Read `castle`. Pass the exact ordered `items` from the reviewed selection and a name to `castle/save`. Any selection change invalidates that proposal. Wait for busy to clear, read status and verify the new file and member count. Offer and review `castle/add` using its returned file. Reinspect the added placements. |
-| [Organ composition](../../../crates/interface/src/canvas_host/compose.rs) · selected subset | `lince.custom_component` converts both text Sands to text, uses default part settings and produces an empty event list here. Square falls outside this conversion. A [component Button](../../../crates/nucleus/src/component.rs) requires a real Action. Never fabricate an action just to draw a button. |
-| [Canvas export](../../../crates/engine/src/custom_component.rs) · one placement | `lince.canvas_component` is a separate format. Exporting a placement does not certify an arbitrary group for reuse. Check [factory capabilities](../../../crates/interface/src/canvas_host/factories.rs) and [validation](../../../crates/nucleus/src/canvas/validation/component.rs). An agent-origin Add can wrap a native item in a composition for attribution. A native descriptor with `composable` false can then fail nested validation. Verify the exact kind. Preserve attribution and protections if this path needs extending. |
+| [Local Custom Castle](../../../../crates/interface/src/castles.rs) · preferred for mixed sketches | Saves a selection and related saved items to a local file. Groups and linked Areas can widen the capture. Program windows are omitted. New placement, group and Area IDs on Add still permit references to shared data. Review what is included before saving. |
+| [Geist library operations](../../../../crates/interface/src/geist/features.rs) · same library | Read `castle`. Pass the exact ordered `items` from the reviewed selection and a name to `castle/save`. Any selection change invalidates that proposal. Wait for busy to clear, read status and verify the new file and member count. Offer and review `castle/add` using its returned file. Reinspect the added placements. |
+| [Organ composition](../../../../crates/interface/src/canvas_host/compose.rs) · selected subset | `lince.custom_component` converts both text Sands to text, uses default part settings and produces an empty event list here. Square falls outside this conversion. A [component Button](../../../../crates/nucleus/src/component.rs) requires a real Action. Never fabricate an action just to draw a button. |
+| [Canvas export](../../../../crates/engine/src/custom_component.rs) · one placement | `lince.canvas_component` is a separate format. Exporting a placement does not certify an arbitrary group for reuse. Check [factory capabilities](../../../../crates/interface/src/canvas_host/factories.rs) and [validation](../../../../crates/nucleus/src/canvas/validation/component.rs). An agent-origin Add can wrap a native item in a composition for attribution. A native descriptor with `composable` false can then fail nested validation. Verify the exact kind. Preserve attribution and protections if this path needs extending. |
 
 ### Reproduce the evidence separately
 
-From Bash at the repository root, the following runs the nine cases against the installed package in disposable state. It creates only test outputs in a temporary directory. Keep this separate from the design conversation. The unpinned case expects a refusal and the overlap case shows two unreadable notes. The behavior case first reproduces a broadcast and then verifies the isolated pair. The isolation case records the date control and both directions across an Area. A full pass includes these counterexamples. Add positive tests against the changed build during the [signed-in trial](../final/Design.md#acceptance).
+From Bash at the repository root, the following runs the nine cases against the installed package in disposable state. It creates only test outputs in a temporary directory. Keep this separate from the design conversation. The unpinned case expects a refusal and the overlap case shows two unreadable notes. The behavior case first reproduces a broadcast and then verifies the isolated pair. The isolation case records the date control and both directions across an Area. A full pass includes these counterexamples. Add positive tests against the changed build during the [signed-in trial](../Design.md#acceptance).
 
     scratch=$(mktemp -d)
     unset LINCE_DATA_DIR LINCE_INTERFACE_DATA DISPLAY WAYLAND_DISPLAY
@@ -256,4 +256,4 @@ From Bash at the repository root, the following runs the nine cases against the 
       XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run" \
       LINCE_CONTENT="$PWD/institute/trails" \
       lince drive --host headless --pictures "$scratch/frames" \
-      --report "$scratch/report.json" institute/trails/design/evidence/workspace/*.case
+      --report "$scratch/report.json" institute/trails/final/design/evidence/workspace/*.case

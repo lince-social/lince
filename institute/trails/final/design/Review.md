@@ -1,8 +1,8 @@
 # Design review reference
 
-[Open work](../final/Design.md) · [Glossary](#start) · [Index by term](#alpha) · [Component index](31-Index.md) · [Design system](Design-System.md)
+[Open work](../Design.md) · [Glossary](#start) · [Index by term](#alpha) · [Component index](31-Index.md) · [Design system](Design-System.md)
 
-These examples document the [reviewed builds](#evidence). Reproduce each finding on the current component before proposing a change. The [Final plan](../final/README.md) tracks unresolved work.
+These examples document the [reviewed builds](#evidence). Reproduce each finding on the current component before proposing a change. The [Final plan](../README.md) tracks unresolved work.
 
 <a id="small-fixes"></a>
 
@@ -10,11 +10,11 @@ These examples document the [reviewed builds](#evidence). Reproduce each finding
 
 | Keep covered | Examples | What to verify |
 |---|---|---|
-| A1 · Accepted values | [Lamp edits](../../../crates/interface/cases/design-lamps.case), [reopen](../../../crates/interface/cases/design-lamps-reopen.case), [heat report](../../../crates/interface/cases/design-heat.case) | Compare draft, last solved input and committed result in other studies. |
-| A2 · Input routing | [Title at 359](../../../crates/interface/cases/design-title-359.case) and [360](../../../crates/interface/cases/design-title-360.case), [width commands](../../../crates/stage/tests/select_null.rs), [Operation](../../../crates/interface/cases/design-operation.case) | Whether the warning before Enter is sufficient belongs in the later session. |
-| A3 · Recovery | [Inspector refusal](../../../crates/workspace/src/component.rs), [region cancellation](../../../crates/interface/src/region_review.rs), [Clear and Undo](../../../crates/interface/cases/design-garden.case) | Clarify what a new seed or rule replaces before changing its history. |
-| A4 · Discovery and names | [Contact and pair](../../../crates/interface/cases/design-search.case), [Organ captions](../../../crates/sync/src/organ/pages.rs), [two labelled readings](../../../crates/interface/cases/design-labels.case) | Search ranking and the route from Configuration remain open. The [selection contrast](#g43) needs a shared fix. |
-| A5 · Scope and authority | [Canvas operations](../../../crates/interface/src/canvas_host/desk/tests.rs), [Sync](../../../crates/engine/tests/file_sync_lingua.rs), [Karma](../../../crates/engine/tests/karma_actions.rs), [Transfer](../../../crates/engine/tests/karma_transfer_targets.rs) | Keep sensitive actions in disposable fixtures. A signed-in workspace rehearsal is separate. |
+| A1 · Accepted values | [Lamp edits](../../../../crates/interface/cases/design-lamps.case), [reopen](../../../../crates/interface/cases/design-lamps-reopen.case), [heat report](../../../../crates/interface/cases/design-heat.case) | Compare draft, last solved input and committed result in other studies. |
+| A2 · Input routing | [Title at 359](../../../../crates/interface/cases/design-title-359.case) and [360](../../../../crates/interface/cases/design-title-360.case), [width commands](../../../../crates/stage/tests/select_null.rs), [Operation](../../../../crates/interface/cases/design-operation.case) | Whether the warning before Enter is sufficient belongs in the later session. |
+| A3 · Recovery | [Inspector refusal](../../../../crates/workspace/src/component.rs), [region cancellation](../../../../crates/interface/src/region_review.rs), [Clear and Undo](../../../../crates/interface/cases/design-garden.case) | Clarify what a new seed or rule replaces before changing its history. |
+| A4 · Discovery and names | [Contact and pair](../../../../crates/interface/cases/design-search.case), [Organ captions](../../../../crates/sync/src/organ/pages.rs), [two labelled readings](../../../../crates/interface/cases/design-labels.case) | Search ranking and the route from Configuration remain open. The [selection contrast](#g43) needs a shared fix. |
+| A5 · Scope and authority | [Canvas operations](../../../../crates/interface/src/canvas_host/desk/tests.rs), [Sync](../../../../crates/engine/tests/file_sync_lingua.rs), [Karma](../../../../crates/engine/tests/karma_actions.rs), [Transfer](../../../../crates/engine/tests/karma_transfer_targets.rs) | Keep sensitive actions in disposable fixtures. A signed-in workspace rehearsal is separate. |
 
 <a id="setup"></a>
 
@@ -22,15 +22,15 @@ These examples document the [reviewed builds](#evidence). Reproduce each finding
 
 <a id="isolation"></a>
 
-**Local targets.** Check [independent copies](../../../crates/interface/cases/design-local.case), [reopening](../../../crates/interface/cases/design-reopen.case) and [Area isolation](../../../crates/interface/cases/design-isolation.case) when modifying routing. A deliberate broadcast and a link within one copy have different scopes.
+**Local targets.** Check [independent copies](../../../../crates/interface/cases/design-local.case), [reopening](../../../../crates/interface/cases/design-reopen.case) and [Area isolation](../../../../crates/interface/cases/design-isolation.case) when modifying routing. A deliberate broadcast and a link within one copy have different scopes.
 
 <a id="save"></a>
 
-**Save the selection.** Use **Save as Custom Castle** or **Ctrl+Shift+S**. Keep the [selection test](../../../crates/interface/cases/design-selection.case) and verify the saved members and targets when changing capture.
+**Save the selection.** Use **Save as Custom Castle** or **Ctrl+Shift+S**. Keep the [selection test](../../../../crates/interface/cases/design-selection.case) and verify the saved members and targets when changing capture.
 
 <a id="fiote"></a>
 
-**Work from a thread.** The [workspace case](../../../crates/interface/cases/fiote-workspace.case) and [restart](../../../crates/interface/cases/fiote-workspace-reopen.case) use a scripted provider. See the [field guide](30-Direction.md) for using a real model later.
+**Work from a thread.** The [workspace case](../../../../crates/interface/cases/fiote-workspace.case) and [restart](../../../../crates/interface/cases/fiote-workspace-reopen.case) use a scripted provider. See the [field guide](30-Direction.md) for using a real model later.
 
 <a id="proof"></a>
 
@@ -87,7 +87,7 @@ Read examples as observations from the [reviewed builds](#evidence). The [regres
 
 [01 Finding an action](#part01) · [11 Understanding the controls](#part11) · [21 Why the screens look unfinished](#part21) · [31 Building a component](#part31) · [41 What the theme can and cannot express](#part41) · [51 When the environment changes](#part51) · [61 Which action reaches which object?](#part61) · [71 What does Lince actually remember?](#part71) · [81 Meaning, agency and evidence](#part81)
 
-[Construction paths](#builders) · [Ten recovery tests](#recovery) · [Lince vocabulary](#language) · [Five usability sessions](../final/Design.md#journeys)
+[Construction paths](#builders) · [Ten recovery tests](#recovery) · [Lince vocabulary](#language) · [Five usability sessions](../Design.md#journeys)
 
 <a id="priorities"></a>
 
@@ -178,7 +178,7 @@ Information scent is the clue a label gives about what lies behind it. [Configur
 
 ### 03. Vocabulary mismatch
 
-The person knows “note”, “message” or “contact”. The system expects “Editable text”, a conversation tool, or “Organ Castle”. In the [12 December search](frames/note-route.png), “note” returned an anatomical reference because its description mentioned notes. [On 16 December](evidence/dec16/note-search.png) it returned nothing. The [description](../../../crates/interface/src/driver/anatomy_reference/local.rs) now says “private observations”. Neither search found Editable text. This makes product-specific vocabulary a prerequisite for basic work.
+The person knows “note”, “message” or “contact”. The system expects “Editable text”, a conversation tool, or “Organ Castle”. In the [12 December search](frames/note-route.png), “note” returned an anatomical reference because its description mentioned notes. [On 16 December](evidence/dec16/note-search.png) it returned nothing. The [description](../../../../crates/interface/src/driver/anatomy_reference/local.rs) now says “private observations”. Neither search found Editable text. This makes product-specific vocabulary a prerequisite for basic work.
 
 **Change and check.** Index everyday verbs and nouns alongside canonical terms and translations. “Write a note” should expose Add editable text. Preserve “Editable text” for users who know it.
 
@@ -202,7 +202,7 @@ Recognition means choosing from visible, meaningful alternatives. Recall means h
 
 ### 06. Result ranking
 
-Finding a substring and answering an intention are different problems. [Searching for Protein](frames/shop-routing.png) puts Todo before Protein Castle. [Pair](frames/pair-route.png) can match “repair”. The Store checks substrings of names and descriptions in shelf order in [edit.rs](../../../crates/workspace/src/edit.rs).
+Finding a substring and answering an intention are different problems. [Searching for Protein](frames/shop-routing.png) puts Todo before Protein Castle. [Pair](frames/pair-route.png) can match “repair”. The Store checks substrings of names and descriptions in shelf order in [edit.rs](../../../../crates/workspace/src/edit.rs).
 
 **Change and check.** Prefer an exact tool or action name, then aliases and word matches, then incidental description matches. Make “Protein study” visibly distinct from the Record query. Test both names and partial terms.
 
@@ -233,7 +233,7 @@ Finding a substring and answering an intention are different problems. [Searchin
 
 ### 08. Command search
 
-A shortcut should compress a familiar task. Ctrl+K opens a palette with a precise grammar. [Plain language fails](frames/direct-palette.png) while [`/store` succeeds](frames/known-palette.png). The placed Operation and workspace palette also have separate suggestion implementations in [operation.rs](../../../crates/files/src/operation.rs) and [palette.rs](../../../crates/workspace/src/palette.rs).
+A shortcut should compress a familiar task. Ctrl+K opens a palette with a precise grammar. [Plain language fails](frames/direct-palette.png) while [`/store` succeeds](frames/known-palette.png). The placed Operation and workspace palette also have separate suggestion implementations in [operation.rs](../../../../crates/files/src/operation.rs) and [palette.rs](../../../../crates/workspace/src/palette.rs).
 
 **Change and check.** Share action names, target descriptions and aliases. Preserve slash paths and slug completion. Distinguish finding an action from executing a change. Match “add contact” without a slash, then repeat the expert route.
 
@@ -439,7 +439,7 @@ A contract specifies what a reusable part guarantees and what its caller must su
 
 ### 32. Row layout
 
-A row is being asked to make information-architecture decisions. [components::parts::row](../../../crates/components/src/parts.rs) wraps. [controls::look::row](../../../crates/controls/src/look.rs) stays on one line and `wrap_row` wraps. [records::kit::row](../../../crates/records/src/kit.rs) also uses a single line. Moving a toolbar between helpers can therefore change which actions a person sees.
+A row is being asked to make information-architecture decisions. [components::parts::row](../../../../crates/components/src/parts.rs) wraps. [controls::look::row](../../../../crates/controls/src/look.rs) stays on one line and `wrap_row` wraps. [records::kit::row](../../../../crates/records/src/kit.rs) also uses a single line. Moving a toolbar between helpers can therefore change which actions a person sees.
 
 **Change and check.** Choose layout by relationship. Independent tags may wrap. A destination group keeps the selected place visible. A verb and its subject move together. A technical expression can scroll as one selectable unit. Add one translated command and check which existing control moves.
 
@@ -447,7 +447,7 @@ A row is being asked to make information-architecture decisions. [components::pa
 
 ### 33. Caption ownership
 
-The most useful paired failure in the codebase is [three answers with six captions](frames/add-contact.png) versus [a complete instrument with unnamed numbers](frames/electrothermal-feedback.png). In [Organ forms](../../../crates/sync/src/organ/forms.rs) one layer calls `line` and then `crate::field`. [The forwarding helper](../../../crates/sync/src/lib.rs) calls `look::field`, which also paints a label. The [scanner](../../../crates/sync/src/organ/pages.rs) repeats that pattern.
+The most useful paired failure in the codebase is [three answers with six captions](frames/add-contact.png) versus [a complete instrument with unnamed numbers](frames/electrothermal-feedback.png). In [Organ forms](../../../../crates/sync/src/organ/forms.rs) one layer calls `line` and then `crate::field`. [The forwarding helper](../../../../crates/sync/src/lib.rs) calls `look::field`, which also paints a label. The [scanner](../../../../crates/sync/src/organ/pages.rs) repeats that pattern.
 
 **Change and check.** One part owns the visible label. If the parent supplies it, the editor receives that association explicitly. Verify exactly one visible label and one usable semantic name through the filled, empty and error states. Removing the low-level caption globally would break other callers.
 
@@ -455,7 +455,7 @@ The most useful paired failure in the codebase is [three answers with six captio
 
 ### 34. Visible labels and accessible names
 
-A driver finding a named voltage field is evidence that the control has a name in software. It says little about the pixels beside the value. In [science_study.rs](../../../crates/interface/src/driver/science_study.rs), the builder passes names to `look::input` without separate visible captions. Ten initial instruments expose 37 field rows this way, including an optional file path.
+A driver finding a named voltage field is evidence that the control has a name in software. It says little about the pixels beside the value. In [science_study.rs](../../../../crates/interface/src/driver/science_study.rs), the builder passes names to `look::input` without separate visible captions. Ten initial instruments expose 37 field rows this way, including an optional file path.
 
 ![Electrothermal feedback asks for both volts and seconds. Both are 5. Which would you edit?](frames/electrothermal-feedback.png)
 
@@ -517,7 +517,7 @@ A Castle assembled from good parts can still be a poor whole. [IDE](frames/ide-c
 
 ### 41. Design token
 
-A token is a named decision used by multiple parts. A semantic token states a purpose, such as text on a selected row. The [token declaration](../../../crates/presentation-models/src/tokens.rs) defines 40 choices, 19 RGBA values and 21 numbers. Here is the full vocabulary grouped by the decisions it can express.
+A token is a named decision used by multiple parts. A semantic token states a purpose, such as text on a selected row. The [token declaration](../../../../crates/presentation-models/src/tokens.rs) defines 40 choices, 19 RGBA values and 21 numbers. Here is the full vocabulary grouped by the decisions it can express.
 
 | Purpose | Existing identifiers | What remains difficult to express independently |
 |---|---|---|
@@ -533,7 +533,7 @@ A token is a named decision used by multiple parts. A semantic token states a pu
 
 ### 42. Token aliasing
 
-Aliasing means different names resolve to the same value. In [controls](../../../crates/controls/src/look.rs), MUTED uses Ink, SELECTED and BORDER use Accent, and PANEL and SURFACE use Surface. [Components](../../../crates/components/src/look.rs) also maps FIELD and RAISED to the surface slot. In Dark, the preset canvas, surface and Sand background start at `#121214`. This is a combination of shared references and equal defaults, which behave differently when customized.
+Aliasing means different names resolve to the same value. In [controls](../../../../crates/controls/src/look.rs), MUTED uses Ink, SELECTED and BORDER use Accent, and PANEL and SURFACE use Surface. [Components](../../../../crates/components/src/look.rs) also maps FIELD and RAISED to the surface slot. In Dark, the preset canvas, surface and Sand background start at `#121214`. This is a combination of shared references and equal defaults, which behave differently when customized.
 
 **Change and check.** Change Accent alone. The caret and relevant active marks can change together. An untouched field, every divider and a selected row's text should not all be forced to depend on that decision.
 
@@ -541,7 +541,7 @@ Aliasing means different names resolve to the same value. In [controls](../../..
 
 ### 43. Contrast pair
 
-Readability belongs to a foreground and its actual background together. [Dropdown rows](../../../crates/controls/src/dropdown.rs) can fill the chosen row with SELECTED while continuing to draw the text with INK. The four native captures below were reproduced pixel-for-pixel on the installed build.
+Readability belongs to a foreground and its actual background together. [Dropdown rows](../../../../crates/controls/src/dropdown.rs) can fill the chosen row with SELECTED while continuing to draw the text with INK. The four native captures below were reproduced pixel-for-pixel on the installed build.
 
 | Selected Protein option | Ink | Selected fill | Approximate contrast | Driver pixels at 3 to 1 | Pixels at 3 to 1 in the 90 × 20 text sample |
 |---|---|---|---:|---:|---:|
@@ -582,7 +582,7 @@ Inheritance is where a value comes from when the current object does not supply 
 
 ### 47. Density versus scale
 
-[Theme scaling](../../../crates/content/src/theme.rs) uses spacing 8, padding 8 and type 16 as reference values. Changing a multiplier preserves differences in local base values. Moss starts at 9/10/16 and Comfy Pink at 10/12/17. Multiply a stack of individually reasonable gaps and the first useful field moves below the fold.
+[Theme scaling](../../../../crates/content/src/theme.rs) uses spacing 8, padding 8 and type 16 as reference values. Changing a multiplier preserves differences in local base values. Moss starts at 9/10/16 and Comfy Pink at 10/12/17. Multiply a stack of individually reasonable gaps and the first useful field moves below the fold.
 
 **Change and check.** Treat compactness as a layout decision. Protect readable values and hit areas while reducing duplicate rows and unrelated decisions. Test compact spacing with large type and generous padding with normal type.
 
@@ -590,7 +590,7 @@ Inheritance is where a value comes from when the current object does not supply 
 
 ### 48. Button anatomy
 
-[The controls helper](../../../crates/controls/src/look.rs) uses a 30 px minimum height with 8 × 5 padding. [The components helper](../../../crates/components/src/parts.rs) computes vertical padding from a target line height. [The Records kit](../../../crates/records/src/kit.rs) can use a box with a child label and a separate semantic name. Similar pixels at one size conceal different responses to scaling.
+[The controls helper](../../../../crates/controls/src/look.rs) uses a 30 px minimum height with 8 × 5 padding. [The components helper](../../../../crates/components/src/parts.rs) computes vertical padding from a target line height. [The Records kit](../../../../crates/records/src/kit.rs) can use a box with a child label and a separate semantic name. Similar pixels at one size conceal different responses to scaling.
 
 **Change and check.** Share minimum hit geometry, baseline, pressed state, focus treatment and accessible naming. Keep a plain label implementation and a compound implementation where useful. Compare the same caption at two sizes and with an icon.
 
@@ -721,7 +721,7 @@ Hit testing determines who receives an event at a point. In a 560 × 680 Record 
 
 ### 62. Popup anchoring
 
-[Record creation](../../../crates/records/src/create.rs) requests a list below the input. The [initial view](frames/first-press.png) has a 360 × 280 list across the entry region. [After Escape and typing](frames/direct-recovery.png) the 536 × 280 list sits below it. Two opening paths produce different relationships between the same objects. The request for placement is only one stage of that process.
+[Record creation](../../../../crates/records/src/create.rs) requests a list below the input. The [initial view](frames/first-press.png) has a 360 × 280 list across the entry region. [After Escape and typing](frames/direct-recovery.png) the 536 × 280 list sits below it. Two opening paths produce different relationships between the same objects. The request for placement is only one stage of that process.
 
 **Change and check.** Resolve the anchor against the final laid-out input on first open and after scroll, movement and resize. Flip to the side with room or shorten the list. Never intercept the source field. Exercise every edge and a second level of popups. Verify that the first pointer event cannot activate the layer behind a dismissed popup.
 
@@ -745,7 +745,7 @@ A desktop has multiple plausible owners for Enter, Escape, arrows, Delete and ty
 
 ### 65. Command target
 
-[Organ Castle](frames/size-refused.png) reports “Unpinned · Fixed depth”, yet Width − produces a pinned-item refusal. [A note](frames/size-again.png) and Width + reproduce the mismatch. [The layout resolver](../../../crates/stage/src/shell/tiling/steps.rs) considers keyboard focus before sole selection. This supplies a hypothesis to trace. It does not establish which object received these two commands.
+[Organ Castle](frames/size-refused.png) reports “Unpinned · Fixed depth”, yet Width − produces a pinned-item refusal. [A note](frames/size-again.png) and Width + reproduce the mismatch. [The layout resolver](../../../../crates/stage/src/shell/tiling/steps.rs) considers keyboard focus before sole selection. This supplies a hypothesis to trace. It does not establish which object received these two commands.
 
 **Change and check.** Capture the selected identity, focused control, resolved item and its actual pin state on dispatch. Derive the label, enabled state, mutation and refusal from that same target. Focus a panel button while a different item is selected, then repeat with a truly pinned item. The refusal should name the affected object and a remedy.
 
@@ -771,7 +771,7 @@ A saved [two-Sand interaction](#local) makes the distinction concrete. The label
 
 ### 68. Reset scope
 
-[Customization](../../../crates/workspace/src/customization.rs) has a broad reset that keeps the selected scheme while clearing multiple families of overrides, including individual items and canvas changes. A Reset next to a property and one next to a preset can therefore differ enormously in cost.
+[Customization](../../../../crates/workspace/src/customization.rs) has a broad reset that keeps the selected scheme while clearing multiple families of overrides, including individual items and canvas changes. A Reset next to a property and one next to a preset can therefore differ enormously in cost.
 
 **Change and check.** Use distinct verbs such as “Use inherited text color” and “Clear appearance overrides”. Show the categories and number of affected objects before the broad reset. Offer a reversible preview. Try with a private item override, a type change and a separate canvas change. Check everything that was meant to survive.
 
@@ -787,7 +787,7 @@ A button that responds immediately can start something that finishes later. Impo
 
 ### 70. Capability and availability
 
-[Part text](frames/inspect-draft.png) accepts “Relief shift”. In the installed build [Apply](frames/inspect-failure.png) then reports editing unavailable and the draft is gone. The checkout has a newer [canvas inspector](../../../crates/interface/src/canvas_host/inspector.rs), [scene connection](../../../crates/interface/src/scene_doc/network.rs) and [detached fallback](../../../crates/workspace/src/component.rs). It can wait for a canvas receipt. The installed failure is a regression test for the newer paths.
+[Part text](frames/inspect-draft.png) accepts “Relief shift”. In the installed build [Apply](frames/inspect-failure.png) then reports editing unavailable and the draft is gone. The checkout has a newer [canvas inspector](../../../../crates/interface/src/canvas_host/inspector.rs), [scene connection](../../../../crates/interface/src/scene_doc/network.rs) and [detached fallback](../../../../crates/workspace/src/component.rs). It can wait for a canvas receipt. The installed failure is a regression test for the newer paths.
 
 **Change and check.** Explain missing capability before inviting an edit. If availability changes after typing, preserve the draft for retry or copy where safe. Exercise successful acknowledgement, refusal, timeout and detached mode. Confirm the live part actually changes on success and that sensitive values remain excluded.
 
@@ -809,7 +809,7 @@ Feedback should resolve the uncertainty created by a particular action. [Finishi
 
 A text box holds wording a person is still composing. The program may also have a parsed candidate, a calculated preview and an accepted value. All four can legitimately differ. When they are drawn as one decision, users must learn a hidden order of button presses.
 
-[Compare lamp behaviors](../../../crates/interface/src/driver/compare_behaviors.rs) keeps separate input strings, draft variants, optional traces and configuration. Preview reads the edited strings on its own side. Adopt uses the parsed variant already held in the draft. Discard resets the draft and removes the trace while the editor strings can remain unchanged.
+[Compare lamp behaviors](../../../../crates/interface/src/driver/compare_behaviors.rs) keeps separate input strings, draft variants, optional traces and configuration. Preview reads the edited strings on its own side. Adopt uses the parsed variant already held in the draft. Discard resets the draft and removes the trace while the editor strings can remain unchanged.
 
 | Step in [the replay](replays/28-verify-adopt.case) | Editor A | Parsed A | Accepted A in this session | What a user can conclude |
 |---|---:|---:|---:|---|
@@ -961,7 +961,7 @@ A Record's negative quantity can express a Need, a positive quantity a Contribut
 
 ### 89. Semantic and visual verification
 
-A named control in the software tree proves it was described. Pixels inside its rectangle prove something was drawn. Neither alone proves the intended words were readable. The [driver](../../../crates/interface/src/driver/run.rs) checks paint within control bounds. The Light row passes with 337 qualifying pixels. The visible stripe itself contributes zero at the threshold. The adjacent pale row alone can supply all 337. A check that includes this margin can succeed without a single readable letter.
+A named control in the software tree proves it was described. Pixels inside its rectangle prove something was drawn. Neither alone proves the intended words were readable. The [driver](../../../../crates/interface/src/driver/run.rs) checks paint within control bounds. The Light row passes with 337 qualifying pixels. The visible stripe itself contributes zero at the threshold. The adjacent pale row alone can supply all 337. A check that includes this margin can succeed without a single readable letter.
 
 **Change and check.** Verify identity, text, role, value, state and focus order. Inspect the pixels where glyphs should be, then attempt selection and read back the value. Use the actual accessibility bridge and assistive tools separately. Finally ask a person to identify the choice without the control tree or a hint. Each test can fail independently.
 
@@ -981,15 +981,15 @@ A developer can do the locally reasonable thing, use the shared helper and still
 
 | Construction path | What the code already does | Where the user pays for a missing decision |
 |---|---|---|
-| [controls/src/look.rs](../../../crates/controls/src/look.rs) | Provides both an editor and a field with a caption. Several border and state roles use Accent. | The caller has to know whether it already supplied a visible caption. A user changing Accent inherits decisions about outlines and selected rows. |
-| [components/src/parts.rs](../../../crates/components/src/parts.rs) and [records/src/kit.rs](../../../crates/records/src/kit.rs) | Offer convenient buttons and rows with different layout rules. | The person adding a command can cause an existing verb to move or be cut off without changing that verb's code. |
-| [interface/src/place_form.rs](../../../crates/interface/src/place_form.rs) | Builds fields down the parent with the same 8,192-character limit, then a wrapping action row and result. Keeps accepted data separate. | The same construction can present a path, a geometric tolerance and a set of control points. The active source and actual changed region need a representation of their own. |
-| [interface/src/lab_form.rs](../../../crates/interface/src/lab_form.rs) | Puts each caption and editor in a row. A reducer can refuse a candidate while retaining the accepted document. A function can restore field values from that document. | A long caption competes with its answer. A saved document surviving a refusal is useful only if the user can tell what is still applied. |
-| [interface/src/driver/science_study.rs](../../../crates/interface/src/driver/science_study.rs) | Uses the shared captioned field. | Keep the two equal readings distinguishable. Verify the name, unit and value remain readable together with longer labels. |
-| [interface/src/specialist_study.rs](../../../crates/interface/src/specialist_study.rs) | Takes inline JSON up to 65,536 characters or a file. A nonempty file path selects the file route. Cancellation protects against late answers. | Editing the visible inline text can leave the selected source unchanged. Mark the active source before Run and the actual source on the result. |
-| [interface/src/driver/specialist_study.rs](../../../crates/interface/src/driver/specialist_study.rs) | A different implementation with the same filename uses source, parameter string and subdivisions. | The user must assign a unit and meaning to individual positions in the string. Keep the exact form for paste and provide named edits for the parameters. |
-| [workspace/src/tabs.rs](../../../crates/workspace/src/tabs.rs) | Reserves room for the shown member of a compact group and offers More tabs. | This is a useful precedent for a selected destination that remains visible. Test its tradeoffs before applying the same pattern to Organ. |
-| [workspace/src/confirm.rs](../../../crates/workspace/src/confirm.rs) | Gives Cancel initial focus, explains that Records survive and distinguishes program windows from canvas items. | This is a useful precedent for naming destructive scope. Apply the same precision to resetting appearance and replacing a seed. |
+| [controls/src/look.rs](../../../../crates/controls/src/look.rs) | Provides both an editor and a field with a caption. Several border and state roles use Accent. | The caller has to know whether it already supplied a visible caption. A user changing Accent inherits decisions about outlines and selected rows. |
+| [components/src/parts.rs](../../../../crates/components/src/parts.rs) and [records/src/kit.rs](../../../../crates/records/src/kit.rs) | Offer convenient buttons and rows with different layout rules. | The person adding a command can cause an existing verb to move or be cut off without changing that verb's code. |
+| [interface/src/place_form.rs](../../../../crates/interface/src/place_form.rs) | Builds fields down the parent with the same 8,192-character limit, then a wrapping action row and result. Keeps accepted data separate. | The same construction can present a path, a geometric tolerance and a set of control points. The active source and actual changed region need a representation of their own. |
+| [interface/src/lab_form.rs](../../../../crates/interface/src/lab_form.rs) | Puts each caption and editor in a row. A reducer can refuse a candidate while retaining the accepted document. A function can restore field values from that document. | A long caption competes with its answer. A saved document surviving a refusal is useful only if the user can tell what is still applied. |
+| [interface/src/driver/science_study.rs](../../../../crates/interface/src/driver/science_study.rs) | Uses the shared captioned field. | Keep the two equal readings distinguishable. Verify the name, unit and value remain readable together with longer labels. |
+| [interface/src/specialist_study.rs](../../../../crates/interface/src/specialist_study.rs) | Takes inline JSON up to 65,536 characters or a file. A nonempty file path selects the file route. Cancellation protects against late answers. | Editing the visible inline text can leave the selected source unchanged. Mark the active source before Run and the actual source on the result. |
+| [interface/src/driver/specialist_study.rs](../../../../crates/interface/src/driver/specialist_study.rs) | A different implementation with the same filename uses source, parameter string and subdivisions. | The user must assign a unit and meaning to individual positions in the string. Keep the exact form for paste and provide named edits for the parameters. |
+| [workspace/src/tabs.rs](../../../../crates/workspace/src/tabs.rs) | Reserves room for the shown member of a compact group and offers More tabs. | This is a useful precedent for a selected destination that remains visible. Test its tradeoffs before applying the same pattern to Organ. |
+| [workspace/src/confirm.rs](../../../../crates/workspace/src/confirm.rs) | Gives Cancel initial focus, explains that Records survive and distinguishes program windows from canvas items. | This is a useful precedent for naming destructive scope. Apply the same precision to resetting appearance and replacing a seed. |
 
 **Who decides what.** The domain supplies the subject, range, unit, source, allowed action, effect and persistence. The control supplies a visible and semantic name, edit behavior, focus, validity and recovery. The enclosing surface supplies order, grouping, available room and a route to the next action. The theme supplies tested visual roles. If a row layout has to guess which of eight actions is safe to hide, the missing information belongs to the enclosing surface.
 
@@ -1020,7 +1020,7 @@ These exercises come from [chapter 29](29-Recovery.lingua). The scripts and the 
 
 ## What the Lince words mean at the point of use
 
-The definitions below condense the [Lince handbook](../Lince.lingua). The questions in the last column are the design obligation that comes with using each word. A user should be able to answer the question without memorizing this vocabulary.
+The definitions below condense the [Lince handbook](../../Lince.lingua). The questions in the last column are the design obligation that comes with using each word. A user should be able to answer the question without memorizing this vocabulary.
 
 | Word | Working meaning | What the interface owes the user |
 |---|---|---|
@@ -1049,7 +1049,7 @@ The definitions below condense the [Lince handbook](../Lince.lingua). The questi
 
 - [Original review](Design.lingua) and [screenshots](frames/) from 12 December 2026, revision `d9b8115ba42c`.
 - [Catalogue captures](evidence/dec16/) and [replays](replays/) from 16 December, installed revision `6b62be13b975`. Counts use the 136 first placements. Rust references describe the checkout at `ff833aa55`. Some replays measure a known failure. A successful replay alone says nothing about acceptance.
-- [Workspace evidence](#proof) from 17 December. See the [signed-in trial](../final/Design.md#acceptance) for the human and model checks.
+- [Workspace evidence](#proof) from 17 December. See the [signed-in trial](../Design.md#acceptance) for the human and model checks.
 
 - **Counting method.** For each Store placement count field and button rows under its first placed root in the driver tree, including scroll content. Width and height are logical layout dimensions. A short numeric value here means the entire initial string matched one to three ASCII digits. There are 1,405 button rows, 18 roots with at least 20, and seven with at least 40. Laboratory contributes 158. A root with no controls can still contain or coordinate other placements, as in Kanban. Counts measure implementation choices, never user effort directly.
 - **Color method.** Contrast uses linearized sRGB relative luminance with 0.05 added to the lighter and darker values before dividing. The [chapter 02](02-Tokens.lingua) pixel check samples x 120–209 for 20 rows beginning at y 233 in Dark and Light, 273 in Moss and 316 in Pink. It estimates the dominant fill with channels rounded down in steps of eight. The four new screenshots match the archived images exactly. The sampled counts concern these crops and are separate from the nominal color ratios.
@@ -1112,4 +1112,4 @@ The definitions below condense the [Lince handbook](../Lince.lingua). The questi
 
 **V** · [Visibility and audience](#g82) · [Visible labels and accessible names](#g34) · [Visual hierarchy](#g21) · [Visual noise](#g23) · [Vocabulary mismatch](#g03)
 
-[Return to symptoms](#start) · [Review a component](31-Index.md) · [Read the plan](../final/README.md)
+[Return to symptoms](#start) · [Review a component](31-Index.md) · [Read the plan](../README.md)

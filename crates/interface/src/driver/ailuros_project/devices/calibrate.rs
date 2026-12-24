@@ -1,5 +1,5 @@
 //! **Calibrate sensor** on a bound camera head (Ailuros 16 "A Workspace on the table":
-//! `institute/trails/ailuros/16-sensing.lingua`, the first Rust implementation checkbox).
+//! `institute/trails/final/ailuros/16-sensing.lingua`, the first Rust implementation checkbox).
 //!
 //! `Calibrate sensor` opens on the selected placement once 03's `Bind device` has bound a camera
 //! there, and on nothing else: a placement with no binding, or a scalar head, which sees no

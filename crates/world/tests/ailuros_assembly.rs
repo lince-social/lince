@@ -1,6 +1,6 @@
 //! Ailuros 05 · `connector_clearance` and `removal_path`.
 //!
-//! The board and opening are the Record's own, from `institute/trails/ailuros/05-assembly.lingua`
+//! The board and opening are the Record's own, from `institute/trails/final/ailuros/05-assembly.lingua`
 //! and the packaged `mechanical/opening.json`: an opening 6.00 mm wide at x = 10.00 mm and a
 //! mating plug 5.00 mm wide. The right gap is the right wall's position minus the plug's right
 //! edge, read within 0.001 mm:

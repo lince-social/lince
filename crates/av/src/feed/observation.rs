@@ -1,5 +1,5 @@
 //! Leased observations with their identity, timing and validity (Ailuros 16 "A Workspace on the
-//! table": `institute/trails/ailuros/16-sensing.lingua`, "Required for mobility"; the rehearsal
+//! table": `institute/trails/final/ailuros/16-sensing.lingua`, "Required for mobility"; the rehearsal
 //! rows of Ailuros 03 `bench_replay`).
 //!
 //! ```text

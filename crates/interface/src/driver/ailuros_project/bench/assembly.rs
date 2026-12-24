@@ -1707,7 +1707,7 @@ mod tests {
     /// The divider the plan publishes, opened as a builder opens it.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
     fn near(a: f64, b: f64) -> bool {

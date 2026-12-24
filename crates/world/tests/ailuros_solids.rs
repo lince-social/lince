@@ -6,7 +6,7 @@
 //! The carrier plate is sketched from a blank part through the Part editor's own changes
 //! ([`edit::preview`], each accepted only when acceptable) — 80 × 40 × 8 mm with a 10 mm through
 //! bore — without opening the packaged example. Expected values are quoted from
-//! `institute/trails/ailuros/04-solids.lingua`, never read back from the code under test:
+//! `institute/trails/final/ailuros/04-solids.lingua`, never read back from the code under test:
 //!
 //! - `exact_mm3` = (3200 − 25π) × 8 ≈ 24,971.6815 mm³, `centroid_z` = 4 mm;
 //! - widening 80 → 100 mm increases the volume by 6,400 mm³;

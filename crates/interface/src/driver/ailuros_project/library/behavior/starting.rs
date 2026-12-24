@@ -553,7 +553,7 @@ mod tests {
 
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
     const SHEET: &str = "electronics/divider.kicad_sch";
     /// R2's value field in that sheet, unique by its position.

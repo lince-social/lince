@@ -1,7 +1,7 @@
 //! Ailuros 06 · `coupon_assignment` and `material_to_light`.
 //!
 //! The coupon and its bounds are the Record's own, from
-//! `institute/trails/ailuros/06-materials.lingua`:
+//! `institute/trails/final/ailuros/06-materials.lingua`:
 //!
 //! ```csv
 //! sample_id,length_mm,width_mm,thickness_mm,mass_g

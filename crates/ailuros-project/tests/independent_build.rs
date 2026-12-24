@@ -35,7 +35,7 @@ fn service() -> Item {
 }
 fn fixture() -> (Session, Procedure) {
     let mut a = Archive::from_bytes(
-        include_bytes!("../../../institute/trails/ailuros/examples/Divider.ailuros").to_vec(),
+        include_bytes!("../../../institute/trails/final/ailuros/examples/Divider.ailuros").to_vec(),
     )
     .unwrap();
     let mut s = Session::open(&mut a, Limits::DEFAULT).unwrap().0;

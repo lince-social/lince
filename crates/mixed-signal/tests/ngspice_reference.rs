@@ -1,4 +1,4 @@
-//! The independent electrical check of [13 Circuits](../../../institute/trails/ailuros/13-circuits.lingua):
+//! The independent electrical check of [13 Circuits](../../../institute/trails/final/ailuros/13-circuits.lingua):
 //! the native solver against ngspice, run as a separate process on decks generated here.
 //!
 //! Every test is ignored by default because it needs ngspice, which only

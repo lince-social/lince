@@ -1,7 +1,7 @@
 //! Ailuros 07 · `mount_study` and `thermal_detail`.
 //!
 //! The numerical controls are the Record's own, from
-//! `institute/trails/ailuros/07-structures.lingua`, with its 0.1% relative error budget:
+//! `institute/trails/final/ailuros/07-structures.lingua`, with its 0.1% relative error budget:
 //!
 //! | Case | Input | Expected result |
 //! | --- | --- | --- |

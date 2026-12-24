@@ -1,5 +1,5 @@
 //! Which enrolled device stands in which placement of a project (Ailuros 03 "A working computer on
-//! the bench", **Bind device**: `institute/trails/ailuros/03-bench.lingua`).
+//! the bench", **Bind device**: `institute/trails/final/ailuros/03-bench.lingua`).
 //!
 //! The project keeps one record per bound placement in `bench/devices.json`, beside the virtual
 //! build of `bench/layout.json` and `bench/contacts.csv`: this file is the *observed* prototype,

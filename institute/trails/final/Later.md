@@ -20,10 +20,10 @@ The [prototype goals](../Lince.lingua#L23) are separate from the [software inven
 - **With the ESP32-S3.** Try a change of Wi-Fi network. Retest the camera with one viewer against the 4.5 FPS minimum.
 - **With a calibrated surface.** Check the projected workspace and camera together, including hand tracking and interaction with Proto-Ailuros.
 - **Before expanding the hardware.** Review the electronics learning path and decide which heat, wind and balance sensors to support.
-- **Research only.** Keep [self-reproduction, materials, energy and modular form](../Lince.lingua#L37), [photonics](../ailuros/24-photonics.lingua), [Dynamicware](../ailuros/25-scale.lingua) and the [separate energy question](../ailuros/26-nuclear.lingua) outside the first machine's acceptance criteria.
+- **Research only.** Keep [self-reproduction, materials, energy and modular form](../Lince.lingua#L37), [photonics](ailuros/24-photonics.lingua), [Dynamicware](ailuros/25-scale.lingua) and the [separate energy question](ailuros/26-nuclear.lingua) outside the first machine's acceptance criteria.
 
 ## Other proposals in the handbook
 
 - [Health and anatomy](../Lince.lingua#L665) covers the editable layered body model, comparison with a reference and personal history.
 - [Trail translations](../Lince.lingua#L690) specifies the Portuguese, German and Mandarin trees, their structure, identifiers and update procedure.
-- [Maintenance](../Lince.lingua#L9) calls for reducing duplication while preserving behavior. Use the [design system](../design/Design-System.md#adoption) when the duplication concerns controls.
+- [Maintenance](../Lince.lingua#L9) calls for reducing duplication while preserving behavior. Use the [design system](design/Design-System.md#adoption) when the duplication concerns controls.

@@ -1,5 +1,5 @@
 //! Controlled motion and stopping, as a clocked update (Ailuros 18:
-//! `institute/trails/ailuros/18-control.lingua`).
+//! `institute/trails/final/ailuros/18-control.lingua`).
 //!
 //! ```text
 //!  a request (Workspace, Karma, a delegated controller) ─┐

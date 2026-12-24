@@ -21,7 +21,7 @@ use lince_ailuros_project::session::{Expectation, SaveOutcome};
 /// The divider the plan publishes, as `Open example` opens it.
 const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 ));
 const PCB: &str = "electronics/divider.kicad_pcb";
 /// J1's footprint, by the UUID `assembly/bindings.json` binds `head-test/sense` to.

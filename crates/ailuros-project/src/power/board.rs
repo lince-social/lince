@@ -374,7 +374,7 @@ mod tests {
 
     const CARD: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
     const BOARD: &str = "electronics/divider.kicad_pcb";
     const RET_TRACK: &str = "9a510d2b-744a-40a6-aaeb-000000000151";

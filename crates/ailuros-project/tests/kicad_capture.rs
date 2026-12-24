@@ -23,7 +23,7 @@ use lince_ailuros_project::session::{CapturedKind, Edit, Seed, Session, sha256_h
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
 /// The model a recorded decision authorizes, by these exact bytes.

@@ -1,5 +1,5 @@
 //! A recording of observations, replayed against one bound placement (Ailuros 03 "A working
-//! computer on the bench": `institute/trails/ailuros/03-bench.lingua`, **Replay observations**).
+//! computer on the bench": `institute/trails/final/ailuros/03-bench.lingua`, **Replay observations**).
 //!
 //! A recording is CSV with the header `unit,session,sequence,capture_ms,receive_ms`, optionally
 //! followed by `expected`. Times are milliseconds on one clock, the recording's own: a replay is

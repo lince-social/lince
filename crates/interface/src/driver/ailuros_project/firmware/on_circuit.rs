@@ -1,5 +1,5 @@
 //! **Run on the project's circuit**: the selected controller's program on its own pin map and the
-//! project's own sheet (`institute/trails/ailuros/14-firmware.lingua`, "Move the reusable
+//! project's own sheet (`institute/trails/final/ailuros/14-firmware.lingua`, "Move the reusable
 //! execution … Connect the selected terminals through `lince-mixed-signal` … on one timeline …
 //! Replaying a checkpoint must restore the CPU and circuit together").
 //!
@@ -663,7 +663,7 @@ mod tests {
     /// RET.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
     fn session() -> Session {

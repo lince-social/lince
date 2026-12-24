@@ -3291,7 +3291,7 @@ pub(super) mod tests {
     /// The divider the plan publishes: a project a builder opens, not a fixture this module owns.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
     /// J1's UUID in that archive's `electronics/divider.kicad_sch`.

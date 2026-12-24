@@ -1,5 +1,5 @@
 //! A motion study of an edited assembly (Ailuros 08 "The moving computer":
-//! `institute/trails/ailuros/08-dynamics.lingua`), on the Rapier integration this module
+//! `institute/trails/final/ailuros/08-dynamics.lingua`), on the Rapier integration this module
 //! already carries.
 //!
 //! ```text

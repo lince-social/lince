@@ -1,5 +1,5 @@
 //! **Calibrate sensor** (Ailuros 16 "A Workspace on the table":
-//! `institute/trails/ailuros/16-sensing.lingua`, the first Rust implementation checkbox): how far
+//! `institute/trails/final/ailuros/16-sensing.lingua`, the first Rust implementation checkbox): how far
 //! a camera's mounting frame misses the reference points it sees.
 //!
 //! ```text

@@ -21,7 +21,7 @@ use tempfile::tempdir;
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 const BOARD: &str = "electronics/divider.kicad_pcb";
 /// J1.2's binding record, which names the card board's footprint and pad.

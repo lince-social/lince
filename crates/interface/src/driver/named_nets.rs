@@ -733,7 +733,7 @@ mod tests {
 
         const ARCHIVE: &str = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+            "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
         );
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
         let mut session = Session::open(&mut archive, Limits::DEFAULT)

@@ -1,6 +1,6 @@
 //! Stage 03 on a placement: **Bind device**, **Replay observations** and the live view, with the
 //! unit, session, measured age, source and retention of the selected placement shown beside them
-//! (`institute/trails/ailuros/03-bench.lingua`, the first Rust implementation checkbox).
+//! (`institute/trails/final/ailuros/03-bench.lingua`, the first Rust implementation checkbox).
 //!
 //! **The device choice is Karma's.** `Bind device` opens the live list of enrolled devices
 //! ([`karma::DEVICES`]) and offers each through [`karma::choices`], with the stream its Signal is

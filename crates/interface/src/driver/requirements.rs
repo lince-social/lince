@@ -34,10 +34,10 @@ const SOURCE: &str = include_str!(concat!(
 ));
 
 /// The Ailuros Record: the document stating the five requirements of the engineering trail.
-pub const AILUROS_RECORDS: &str = "institute/trails/ailuros/Ailuros.lingua";
+pub const AILUROS_RECORDS: &str = "institute/trails/final/ailuros/Ailuros.lingua";
 const AILUROS_SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/Ailuros.lingua"
+    "/../../institute/trails/final/ailuros/Ailuros.lingua"
 ));
 
 /// Every document whose Records state requirements, with its text: a declaration keeps the path it

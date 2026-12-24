@@ -1,4 +1,4 @@
-//! The Fiote Castle (institute/trails/design/Fiote.md): one frame, the threads on the left and one
+//! The Fiote Castle (institute/trails/final/Fiote.md): one frame, the threads on the left and one
 //! page on the right. A dashboard lives with its placement; only mounted panels observe their
 //! Cell, and a hidden Castle asks for nothing.
 mod agent;

@@ -17,7 +17,7 @@ use tempfile::tempdir;
 
 const STUDY: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+    "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 );
 
 /// The values `print v(sense) i(vtest)` writes, by vector name, from ngspice's batch output.

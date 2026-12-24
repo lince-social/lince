@@ -1,5 +1,5 @@
 //! What a sensor's calibration keeps with the project (Ailuros 16 "A Workspace on the table":
-//! `institute/trails/ailuros/16-sensing.lingua`, the second Rust implementation checkbox).
+//! `institute/trails/final/ailuros/16-sensing.lingua`, the second Rust implementation checkbox).
 //!
 //! **A calibration revision names what an observation was taken under** ([`revision`]): the
 //! physical unit, the instant its installation began and, when one is recorded, a digest of the

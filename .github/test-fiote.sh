@@ -43,7 +43,7 @@ case "${1:-}" in
         run cargo test --locked -p lince-cell --test geist_coverage
         ;;
     castle)
-        run python3 -B institute/trails/design/evidence/fiote/test_verify.py
+        run python3 -B institute/trails/final/design/evidence/fiote/test_verify.py
         run cargo test --locked -p lince-fiote --lib
         run cargo test --locked -p lince-fiote --test connections --test streaming --no-fail-fast
         run cargo test --locked -p lince-fiote --test native --test runtime --no-fail-fast
@@ -110,7 +110,7 @@ case "${1:-}" in
         ;;
     binary)
         # A downloaded product should take exactly the same walks as CI.
-        python3 -B institute/trails/design/evidence/fiote/verify.py "${@:2}"
+        python3 -B institute/trails/final/design/evidence/fiote/verify.py "${@:2}"
         ;;
     pictures)
         binary=${2:-lince-interface}
@@ -126,7 +126,7 @@ case "${1:-}" in
             --mount "type=bind,source=$PWD/$peer,target=/usr/local/bin/fiote-test-agent,readonly" \
             --mount "type=bind,source=$PWD/crates/interface/cases,target=/crates/interface/cases,readonly" \
             --mount "type=bind,source=$PWD/crates/presentation-models/themes,target=/crates/presentation-models/themes,readonly" \
-            --mount "type=bind,source=$PWD/institute/trails/design/evidence/fiote,target=/review,readonly" \
+            --mount "type=bind,source=$PWD/institute/trails/final/design/evidence/fiote,target=/review,readonly" \
             --mount "type=bind,source=$PWD/fiote-out/fiote-cases.json,target=/logic.json,readonly" \
             --mount "type=bind,source=$PWD/fiote-pictures,target=/pictures" \
             lince-desktop-test python3 -B /review/verify.py "/usr/local/bin/$binary" \

@@ -25,7 +25,7 @@
 //! available, and every kind the bundled native evaluators serve, shows none of it: Commodity
 //! needs no external tool, and an absent provider is an unverified comparison, never a failure.
 //! Nothing here runs a package manager; the builder copies the line and runs it themselves. See
-//! [`install_guidance`] and `institute/trails/ailuros/Tools.md`.
+//! [`install_guidance`] and `institute/trails/final/ailuros/Tools.md`.
 //!
 //! **Verification executes nothing.** `Verify provider` reads the selected installation's bytes
 //! through its grant and compares their digest with the reference a builder states. Running a tool

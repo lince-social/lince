@@ -1,5 +1,5 @@
 //! **Add Rust firmware** on the selected controller, its target and pin map in the Inspector, and
-//! its five results shown apart (`institute/trails/ailuros/14-firmware.lingua`, the first Rust
+//! its five results shown apart (`institute/trails/final/ailuros/14-firmware.lingua`, the first Rust
 //! implementation checkbox).
 //!
 //! **The project is the `.ailuros`.** `Add Rust firmware` stages a `no_std` Cargo project for the

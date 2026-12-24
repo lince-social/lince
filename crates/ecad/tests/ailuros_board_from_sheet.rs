@@ -29,7 +29,7 @@ use std::path::PathBuf;
 /// Every `electronics/` member of the reference package but its board.
 fn sheet_only() -> BTreeMap<String, Vec<u8>> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../institute/trails/ailuros/examples/Divider.ailuros");
+        .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
     let file =
         std::fs::File::open(&path).unwrap_or_else(|why| panic!("open {}: {why}", path.display()));
     let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|why| panic!("{why}"));

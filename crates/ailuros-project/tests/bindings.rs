@@ -5,7 +5,7 @@
 //! connector trial's (`replacement_preview` in `tests/connectors.rs`).
 //!
 //! Every number and every phrase quoted in a comment comes from
-//! `institute/trails/ailuros/02-interfaces.lingua`.
+//! `institute/trails/final/ailuros/02-interfaces.lingua`.
 
 use lince_ailuros_project::Error;
 use lince_ailuros_project::bindings::{Association, Binding, Bindings, Change, Requirement, Side};

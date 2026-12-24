@@ -41,6 +41,10 @@ impl Engine {
                         &config,
                     )
                     .await?;
+                    self.file_sync_conflicts
+                        .lock()
+                        .expect("file sync conflicts")
+                        .remove(&organ.uid);
                     outcome.facts = self
                         .annotate(
                             organ.uid,
@@ -67,7 +71,7 @@ impl Engine {
                         .ok_or_else(|| {
                             EngineError::Consequence("Local Organ is unavailable".into())
                         })?;
-                    let mut config = if enabled {
+                    let mut config = if enabled || !path.trim().is_empty() {
                         let path = path.trim();
                         if !std::path::Path::new(path).is_absolute() {
                             return Err(EngineError::Consequence(
@@ -82,7 +86,7 @@ impl Engine {
                             ));
                         }
                         let mut config =
-                            serde_json::json!({"enabled": true, "path": path, "format": format});
+                            serde_json::json!({"enabled": enabled, "path": path, "format": format});
                         if !protein.trim().is_empty() {
                             let uid = self.resolve(&protein).await?;
                             self.file_sync_protein(&uid).await?;
@@ -103,7 +107,7 @@ impl Engine {
                     };
                     if let Some(seconds) = interval_secs {
                         config["interval_secs"] = seconds.into();
-                    } else if enabled
+                    } else if config.get("path").is_some()
                         && let Some(previous) = store::records::get_extension(
                             &self.store.pool,
                             &organ.uid,
@@ -122,6 +126,10 @@ impl Engine {
                         &config,
                     )
                     .await?;
+                    self.file_sync_conflicts
+                        .lock()
+                        .expect("file sync conflicts")
+                        .remove(&organ.uid);
                     outcome.facts = self
                         .annotate(
                             organ.uid,

@@ -1,6 +1,7 @@
 pub mod access;
 pub mod backup;
 pub mod blobs;
+mod castle;
 pub mod directory;
 pub mod location;
 pub mod offers;
@@ -84,6 +85,8 @@ pub struct Panel {
     busy: Signal<bool>,
     pub servers: RefCell<Vec<Value>>,
     pub shared_host: RefCell<Option<String>>,
+    pub open_sources: Cell<bool>,
+    page_status: Cell<Option<Signal<Arc<str>>>>,
 }
 impl Panel {
     pub fn new(w: &mut W, item: ItemId, page: Page) -> Rc<Self> {
@@ -97,56 +100,94 @@ impl Panel {
             busy: w.signal(false),
             servers: Default::default(),
             shared_host: Default::default(),
+            open_sources: Default::default(),
+            page_status: Default::default(),
         })
     }
     pub fn call(self: &Rc<Self>, w: &mut W, req: Request, end: impl Fn(&mut W, &Value) + 'static) {
         self.submit(w, req, false, Rc::new(end));
     }
-    fn submit(self: &Rc<Self>, w: &mut W, request: Request, stream:bool, complete:Rc<dyn Fn(&mut W,&Value)>) {
-        let delivery = Delivery {request, scope:w.current_scope(), stream, complete};
+    fn feedback(&self) -> Signal<Arc<str>> {
+        self.page_status.get().unwrap_or(self.status)
+    }
+    fn submit(
+        self: &Rc<Self>,
+        w: &mut W,
+        request: Request,
+        stream: bool,
+        complete: Rc<dyn Fn(&mut W, &Value)>,
+    ) {
+        let delivery = Delivery {
+            request,
+            scope: w.current_scope(),
+            stream,
+            complete,
+        };
         let pending = match w.ext::<Behaviors>() {
-            Some(bridge) => (bridge.capture)(w,self,delivery),
+            Some(bridge) => (bridge.capture)(w, self, delivery),
             None => Some(delivery),
         };
-        if let Some(delivery) = pending && let Err(reason) = self.dispatch(w,delivery) {
-            w.set(self.status,reason.into());
+        let status = self.feedback();
+        if let Some(delivery) = pending
+            && let Err(reason) = self.dispatch_to(w, delivery, status)
+        {
+            w.set(status, reason.into());
         }
     }
-    pub fn dispatch(self:&Rc<Self>,w:&mut W,delivery:Delivery) -> Result<MutationId,String> {
+    pub fn dispatch(self: &Rc<Self>, w: &mut W, delivery: Delivery) -> Result<MutationId, String> {
+        self.dispatch_to(w, delivery, self.status)
+    }
+    fn dispatch_to(
+        self: &Rc<Self>,
+        w: &mut W,
+        delivery: Delivery,
+        status: Signal<Arc<str>>,
+    ) -> Result<MutationId, String> {
         if !delivery.stream && self.pending.get().is_some() {
             return Err("Wait for the current request".into());
         }
-        if !w.rt.scope_alive(delivery.scope) { return Err("The sharing control closed".into()); }
+        if !w.rt.scope_alive(delivery.scope) {
+            return Err("The sharing control closed".into());
+        }
         let host = w.ext::<Host>().ok_or("Cell unavailable")?;
-        let id = (host.0)(w,self.item,delivery.request)?;
+        let id = (host.0)(w, self.item, delivery.request)?;
         if delivery.stream {
-            self.observe(w,id,delivery.complete);
+            self.observe(w, id, status, delivery.complete);
         } else {
-            self.finish(w,id,delivery.complete);
+            self.finish(w, id, status, delivery.complete);
         }
         Ok(id)
     }
-    fn finish(self:&Rc<Self>,w:&mut W,id:MutationId,end:Rc<dyn Fn(&mut W,&Value)>) {
+    fn finish(
+        self: &Rc<Self>,
+        w: &mut W,
+        id: MutationId,
+        status: Signal<Arc<str>>,
+        end: Rc<dyn Fn(&mut W, &Value)>,
+    ) {
         let alive = w.signal(());
         self.pending.set(Some(id));
         w.set(self.busy, true);
-        w.set(self.status, "Working…".into());
+        if status.id != self.status.id {
+            w.set(self.status, "".into());
+        }
+        w.set(status, "Working…".into());
         let p = self.clone();
         w.on_run_end(id, move |w, state| {
             p.pending.set(None);
             if w.peek(p.busy).is_some() {
                 w.set(p.busy, false);
             }
-            if w.rt.signal_alive(p.status.id) {
+            if w.rt.signal_alive(status.id) {
                 match state.reply().and_then(|r| r.get::<ResultData>()) {
                     Some(reply) => {
-                        w.set(p.status, reply.message.as_str().into());
+                        w.set(status, reply.message.as_str().into());
                         if w.rt.signal_alive(alive.id) {
                             end(w, &reply.value);
                         }
                     }
                     None => w.set(
-                        p.status,
+                        status,
                         match state {
                             RunState::Failed(e) => e.clone(),
                             _ => "Request stopped".into(),
@@ -174,11 +215,16 @@ impl Panel {
         req: Request,
         update: impl Fn(&mut W, &Value) + 'static,
     ) {
-        self.submit(w,req,true,Rc::new(update));
+        self.submit(w, req, true, Rc::new(update));
     }
-    fn observe(&self,w:&mut W,id:MutationId,update:Rc<dyn Fn(&mut W,&Value)>) {
+    fn observe(
+        &self,
+        w: &mut W,
+        id: MutationId,
+        status: Signal<Arc<str>>,
+        update: Rc<dyn Fn(&mut W, &Value)>,
+    ) {
         w.on_cleanup(move |w| w.forget_run(id));
-        let status = self.status;
         w.effect(move |w| {
             if let Some(state) = w.run_state(id) {
                 if let RunState::Failed(e) = &state {
@@ -229,10 +275,10 @@ impl Panel {
             );
             let (pad, gap) = match w.peek(p.page) {
                 Some(Page::Transfers) => (14., 10.),
-                Some(Page::Organs) => (look::PANEL_PAD, look::PANEL_GAP),
+                Some(Page::Organs | Page::Directory) => (look::PANEL_PAD, look::PANEL_GAP),
                 _ => (12., 8.),
             };
-            let body = if matches!(w.peek(p.page), Some(Page::Organs | Page::Transfers)) {
+            let body = if full_sync || matches!(w.peek(p.page), Some(Page::Organs | Page::Transfers)) {
                 w.node(
                     frame,
                     NodeKind::Box,
@@ -256,42 +302,20 @@ impl Panel {
                 )
             };
             look::block_input(w, body);
-            p.mount(w, body, full_sync);
+            p.mount_body(w, body, full_sync, true);
         })
     }
     pub fn mount(self: &Rc<Self>, w: &mut W, body: Node, full_sync: bool) {
+        self.mount_body(w, body, full_sync, false);
+    }
+    fn mount_body(self: &Rc<Self>, w: &mut W, body: Node, full_sync: bool, framed: bool) {
+        if full_sync {
+            castle::mount(self, w, body, framed, true);
+        }
         if let Some(bridge) = w.ext::<Behaviors>() {
-            (bridge.mount)(w,self,body,full_sync);
+            (bridge.mount)(w, self, body, full_sync);
         }
         if full_sync {
-            look::label(w, body, 22., look::INK, "Sync");
-            for page in [
-                Page::Directory,
-                Page::Files,
-                Page::Offers,
-                Page::Plugins,
-                Page::Workspace,
-            ] {
-                let part = look::stack(w, body);
-                match page {
-                    Page::Directory => {
-                        directory::mount(self, w, part);
-                        if let Some(h) = w.ext::<lince_component_hosts::SyncSources>() {
-                            let sources = look::stack(w, body);
-                            (h.0)(w, sources);
-                        }
-                    }
-                    Page::Files => blobs::mount(self, w, part),
-                    Page::Offers => offers::mount(self, w, part),
-                    Page::Plugins => plugins::mount(self, w, part),
-                    _ => workspace::mount(self, w, part),
-                }
-            }
-            if let Some(h) = w.ext::<lince_component_hosts::SyncActivity>() {
-                (h.0)(w, body);
-            }
-            let status = self.status;
-            look::status(w, body, "Status", move |w| w.get(status));
             return;
         }
         if !matches!(
@@ -305,7 +329,7 @@ impl Panel {
         w.effect(move |w| {
             let page = w.get(p.page);
             w.untrack(|w| match page {
-                Page::Directory => directory::mount(&p, w, body),
+                Page::Directory => castle::mount(&p, w, body, false, false),
                 Page::Files => blobs::mount(&p, w, body),
                 Page::Offers => offers::mount(&p, w, body),
                 Page::Plugins => plugins::mount(&p, w, body),
@@ -316,9 +340,6 @@ impl Panel {
                 Page::Organs => organ::mount(&p, w, body),
             });
         });
-        if full_sync && let Some(h) = w.ext::<lince_component_hosts::SyncActivity>() {
-            (h.0)(w, body);
-        }
     }
 }
 pub fn title(w: &mut W, p: Node, s: &str) {

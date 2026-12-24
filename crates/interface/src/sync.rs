@@ -16,7 +16,7 @@ pub const SYNC: Entry = Entry {
     ..entry(
         "sync.castle",
         "Sync Castle",
-        "Review directory sync, file copies, offers and plugins.",
+        "Manage folder and plugin syncs, review activity and exchange files.",
     )
 };
 pub const ACCESS: Entry = Entry {
@@ -49,6 +49,7 @@ pub const LOCATION: Entry = entry(
     "Manage saved places, location sessions and invitations.",
 );
 const SHARED_HOST: &str = "sync.shared-host";
+pub(crate) const OPEN_SOURCES: &str = "sync.open-sources";
 const fn entry(kind: &'static str, name: &'static str, description: &'static str) -> Entry {
     Entry {
         kind,
@@ -95,6 +96,9 @@ fn declare(
     let Some(page) = page(kind) else { return false };
     let kept = w.kept_scope(item);
     let panel = w.within(kept, |w| ui::Panel::new(w, item, page));
+    panel.open_sources.set(saved.iter().any(|(key, value)| {
+        &**key == OPEN_SOURCES && matches!(value, Value::Bool(true))
+    }));
     if let Some(host) = saved.iter().find_map(|(k, v)| match v {
         Value::Text(t) if &**k == SHARED_HOST => Some(t.to_string()),
         _ => None,

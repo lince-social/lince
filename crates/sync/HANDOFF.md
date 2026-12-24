@@ -83,29 +83,18 @@ when the page is built again: nothing per keystroke).
   `organ::pages::tests`, `workspace::tests`. Not photographed: no contact Organ or fetched
   profile in a capture.
 
-## Sync, Access Control and Transfer: their own old structure (1 December)
+## Sync, Access Control and Transfer
 
-Each Castle now follows its old module (`51684cbe`), no longer the Organ Castle's frame.
-
-- **Sync** (`directory.rs`, `blobs.rs`, `offers.rs`, `plugins.rs`; the old `sync_castle*`):
-  "Personal folder" is the old switch "File sync: on / off" (15 px bordered buttons on the panel
-  colour); while on, the old controls show under it — the chosen Protein (16 px, its tooltip), the
-  choices of Protein, "Directory" and its box, the format (".lingua" / "Markdown (.md)") and its
-  two buttons, "Save directory" — then "Reload settings" and the 14 px status (Loading…, Stopped,
-  "Choose a directory and save", Running, Saving…, Saved or the error). The choices are a draft kept
-  across the data's updates until saved or reloaded, as the old. The directory box is picker-only:
-  it looks like the old editor and a press opens the folder picker (a grant; the Program keeps the
-  saved path when none is chosen). "Folder syncs" is the old list ("name · state" at 16 px, the
-  directory and "format · File origin …" at 13 px, five conflicts, Edit / Start or Stop / Remove
-  with "Confirm removal" and Cancel) and editor (Name, File origin, "Absolute directory" picker box,
-  the format and its buttons, "Export Protein" dropdown, Save / Cancel; a new binding starts
-  stopped, as the old). Blob Sync, "Move data and pending offers" and "Plugin syncs" have the old
-  lines and sizes (14 / 13 / 13 px), labels, statuses, per-copy rows ("From … · size · state",
-  "Peer …", twelve entries and "Show / hide N more entries", progress, destination, error with
-  "Lince will retry automatically.", "Accept and save…" / "Change save folder…" / Decline / "Cancel
-  copy"), Blob Sync's "Licenses and credits" (its texts in `licenses/blob-sync`, from the old
-  tree), the pending offers and local outcomes, the plugin packages, Syncs and deliveries. "Install
-  / update package" is a folder picker (the old typed path is gone: picker-only).
+- **Sync** opens the process list in `castle.rs`. The Directory and Plugins subscriptions
+  supply active and paused processes. **+** offers independent folder origins, the personal
+  folder and enabled plugin sync contributions. Folder setup uses read/write folder grants.
+  Personal settings belong to the local Organ. Named origins are permanent, even after removal.
+  The list distinguishes an enabled configuration from the result of an actual check.
+- Each process opens its own details and editor. The menu opens General settings, Sync activity,
+  Sources, File exchange, Pending offers, Plugins and Shared workspaces. History controls and
+  activity share the Insight subscription. Each page retains its draft, scroll area and focus
+  while another destination is open. Incoming source and Organ links open the relevant page.
+  Standalone panels still use their own builders. See `castle/tests.rs` for navigation checks.
 - **Access Control** (`access.rs`; the old `access_control/ui.rs`): the 14 px captioned editors;
   "Record UID for effective authority preview" in every user form; the old standing ("Active" with
   "Soft-delete user…" and its question, optional note, "Soft-delete user" / Cancel; or

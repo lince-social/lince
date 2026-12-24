@@ -16,8 +16,6 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const HEADING: &str = "Sources";
-const SECTION: f32 = 18.0;
 pub const FOLDER: &str = "Export or ZIP extraction folder";
 pub const PREVIEW_FIRST: &str = "Preview the source before adding it to the Cell.";
 pub const KARMA_FIRST: &str = "Add the reviewed source before enabling its Karma.";
@@ -778,7 +776,6 @@ pub fn section(w: &mut World, handed: &Handed, parent: NodeIdx) {
         LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0),
         Visual::NONE,
     );
-    look::label(w, col, SECTION, INK, HEADING);
     look::label(w, col, SMALL, MUTED, source::CAPTION);
     let first = handed.take();
     let field = look::input(

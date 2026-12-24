@@ -151,6 +151,13 @@ impl Access {
                 {
                     continue;
                 }
+                if w.items.get(&w.rows.item[n as usize]).is_some_and(|item| {
+                    item.root != NIL && w.rows.root_of(n) != item.root
+                }) {
+                    self.unindex(n);
+                    self.values.remove(&n);
+                    continue;
+                }
                 let up = semantic_parent(w, n);
                 for x in [Some(n), up].into_iter().flatten() {
                     if seen.insert(x) {

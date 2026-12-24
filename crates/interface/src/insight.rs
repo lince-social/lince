@@ -85,9 +85,15 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     w.set_ext(Rc::new(lince_component_hosts::SyncSources(Rc::new(
         move |w: &mut World, parent: NodeIdx| sources.sources_section(w, parent),
     ))));
-    w.set_ext(Rc::new(lince_component_hosts::SyncActivity(Rc::new(
-        move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent),
-    ))));
+    let settings = sync.clone();
+    w.set_ext(Rc::new(lince_component_hosts::SyncActivity {
+        activity: Rc::new(move |w, parent| {
+            sync.sync_activity(w, parent, information::SyncView::Activity);
+        }),
+        settings: Rc::new(move |w, parent| {
+            settings.sync_activity(w, parent, information::SyncView::Settings);
+        }),
+    }));
     w.set_ext(Rc::new(lince_component_hosts::SourcePreview(Rc::new(
         |w: &mut World, parent: NodeIdx, resource: &str| {
             lince_insight::preview::resource_preview(w, parent, resource);
@@ -121,7 +127,7 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
                     vec![NewItem {
                         placement,
                         area: None,
-                        settings: Vec::new(),
+                        settings: vec![(crate::sync::OPEN_SOURCES.into(), Value::Bool(true))],
                     }],
                 );
             }

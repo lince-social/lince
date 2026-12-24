@@ -478,6 +478,39 @@ async fn configured_protein_syncs_one_format_and_tracks_saved_query_changes() {
 }
 
 #[tokio::test]
+async fn a_personal_folder_can_be_edited_while_paused_without_reporting_an_old_check() {
+    let (engine, organ) = cell_with_local_organ().await;
+    let previous = tempfile::tempdir().unwrap();
+    let next = tempfile::tempdir().unwrap();
+    engine
+        .file_sync_tick(previous.path(), &organ, &mut FileSyncState::new())
+        .await
+        .unwrap();
+    assert!(engine.file_sync_has_ticked(&organ));
+    engine
+        .act(
+            Action::ConfigureFileSync {
+                protein: String::new(),
+                path: next.path().to_string_lossy().into_owned(),
+                format: engine::file_sync::FileFormat::Markdown,
+                enabled: false,
+                interval_secs: Some(43),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let cfg = store::records::get_extension(&engine.store.pool, &organ, "lince.file_sync")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cfg["path"], next.path().to_str().unwrap());
+    assert_eq!(cfg["enabled"], false);
+    assert_eq!(cfg["interval_secs"], 43);
+    assert!(!engine.file_sync_has_ticked(&organ));
+}
+
+#[tokio::test]
 async fn invalid_directory_or_protein_leaves_sync_configuration_unchanged() {
     let (e, organ) = cell_with_local_organ().await;
     let protein = sync_protein(&e, "Selected").await;

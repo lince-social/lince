@@ -83,8 +83,8 @@ impl Insight {
         information::page(w, &self.shared.information, page);
     }
 
-    pub fn sync_activity(&self, w: &mut World, parent: NodeIdx) {
-        information::sync_activity(w, &self.shared.information, parent);
+    pub fn sync_activity(&self, w: &mut World, parent: NodeIdx, view: information::SyncView) {
+        information::sync_activity(w, &self.shared.information, parent, view);
     }
 
     pub fn sources_section(&self, w: &mut World, parent: NodeIdx) {

@@ -2,6 +2,15 @@
 
 [Final](README.md) · [Shared controls](design/Design-System.md) · [Component index](design/31-Index.md) · [Review vocabulary](design/Review.md#start)
 
+<a id="sync"></a>
+
+### Sync Castle · live review
+
+Start in the [sync list](../../../crates/sync/src/castle.rs). Find a project, identify the Records and destination, then tell whether the next edit will propagate. Use **+** to compare personal and named folders with the installed plugin choices. Use the menu for general settings, activity and one-time work.
+
+- [ ] In the desktop build, inspect a real conflict, copy its path and open Activity. Return to a selected source, then check the folder picker and keyboard navigation at the normal 520 × 540 size and a narrow width.
+- [ ] Observe whether the status, pause action, removal warning and history controls are clear without guidance. Record only concrete problems after comparing with the [headless checks](../../../crates/sync/src/castle/tests.rs).
+
 <a id="design-round"></a>
 
 ## Shared desktop verification

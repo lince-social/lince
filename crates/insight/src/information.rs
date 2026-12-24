@@ -296,7 +296,7 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
         },
     );
     update_controls(w,st,page,info);
-    sync_activity(w, st, page);
+    sync_activity(w, st, page, SyncView::All);
 }
 
 pub fn update_controls(w:&mut World,st:&Rc<State>,page:NodeIdx,
@@ -461,7 +461,14 @@ fn entry(w: &mut World, parent: NodeIdx, (_, text, detail): &Entry) -> NodeIdx {
     col
 }
 
-pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SyncView {
+    All,
+    Activity,
+    Settings,
+}
+
+pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx, view: SyncView) {
     let st0 = st.clone();
     rows::hold(w, st.sync_sub, &st.sync_holders, move |w| {
         InsightQuery::Sync {
@@ -489,15 +496,12 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
             w.set(st1.history, None);
         }
     });
-    let n = w.label(parent, LayoutStyle::default(), look::text(22.0, INK), SYNC);
-    w.semantics(
-        n,
-        Semantics {
-            role: Role::Label,
-            name: Some(SYNC.into()),
-            ..Default::default()
-        },
-    );
+    if view == SyncView::All {
+        look::heading(w, parent, SYNC);
+    }
+    if view == SyncView::Settings {
+        look::label(w, parent, look::SECTION, INK, "Sync history");
+    }
     let st1 = st.clone();
     let error = w.bound_label(
         parent,
@@ -530,64 +534,69 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
         },
         |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, INK, line),
     );
-    let (st1, st2) = (st.clone(), st.clone());
-    let stored = move |w: &mut World| {
-        w.get(st1.history)
-            .or_else(|| w.read(summary).map(|s| s.enabled))
-    };
-    let now = stored.clone();
-    let history=action_button(
-        w,
-        parent,
-        None,
-        move |w| match stored(w) {
-            Some(true) => "Save sync history: on".into(),
-            Some(false) => "Save sync history: off".into(),
-            None => "Save sync history: …".into(),
-        },
-        move |w| {
-            let Some(on) = w.untrack(|w| now(w)) else {
-                return;
-            };
-            w.set(st2.history, Some(!on));
-            sync(w, &st2, InsightAction::SyncHistory { on: !on });
-        },
-    );
-    w.part_key(history,"geist-authority");
-    let failed = look::column(w, parent, 0.0);
-    look::keyed(
-        w,
-        failed,
-        move |w| {
-            w.read(summary)
-                .and_then(|s| {
-                    s.history_error
-                        .as_ref()
-                        .map(|e| Arc::<str>::from(format!("History could not be saved: {e}")))
-                })
-                .into_iter()
-                .collect()
-        },
-        |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, DANGER, line),
-    );
-    let buttons = look::column(w, parent, 8.0);
-    w.part_key(buttons,"geist-authority");
-    for days in [1u32, 7, 30] {
-        let st = st.clone();
-        action(
+    if view != SyncView::Activity {
+        let (st1, st2) = (st.clone(), st.clone());
+        let stored = move |w: &mut World| {
+            w.get(st1.history)
+                .or_else(|| w.read(summary).map(|s| s.enabled))
+        };
+        let now = stored.clone();
+        let history = action_button(
             w,
-            buttons,
-            &format!("Keep {days} day{}", if days == 1 { "" } else { "s" }),
+            parent,
+            None,
+            move |w| match stored(w) {
+                Some(true) => "Save sync history: on".into(),
+                Some(false) => "Save sync history: off".into(),
+                None => "Save sync history: …".into(),
+            },
             move |w| {
-                w.set(st.keep_days, Some(u64::from(days)));
-                sync(w, &st, InsightAction::SyncKeep { days });
+                let Some(on) = w.untrack(|w| now(w)) else {
+                    return;
+                };
+                w.set(st2.history, Some(!on));
+                sync(w, &st2, InsightAction::SyncHistory { on: !on });
             },
         );
+        w.part_key(history, "geist-authority");
+        let failed = look::column(w, parent, 0.0);
+        look::keyed(
+            w,
+            failed,
+            move |w| {
+                w.read(summary)
+                    .and_then(|s| {
+                        s.history_error
+                            .as_ref()
+                            .map(|e| Arc::<str>::from(format!("History could not be saved: {e}")))
+                    })
+                    .into_iter()
+                    .collect()
+            },
+            |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, DANGER, line),
+        );
+        let buttons = look::column(w, parent, 8.0);
+        w.part_key(buttons, "geist-authority");
+        for days in [1u32, 7, 30] {
+            let st = st.clone();
+            action(
+                w,
+                buttons,
+                &format!("Keep {days} day{}", if days == 1 { "" } else { "s" }),
+                move |w| {
+                    w.set(st.keep_days, Some(u64::from(days)));
+                    sync(w, &st, InsightAction::SyncKeep { days });
+                },
+            );
+        }
+        let st1 = st.clone();
+        action(w, buttons, "Clear recent history", move |w| {
+            sync(w, &st1, InsightAction::SyncClear)
+        });
     }
-    let st1 = st.clone();
-    action(w, buttons, "Clear recent history", move |w| {
-        sync(w, &st1, InsightAction::SyncClear)
-    });
+    if view == SyncView::Settings {
+        return;
+    }
     let lists = look::column(w, parent, 2.0);
     look::keyed(
         w,

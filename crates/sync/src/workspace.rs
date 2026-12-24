@@ -52,7 +52,10 @@ pub enum Command {
 }
 pub struct OpenSharedWorkspaces(pub Rc<dyn Fn(&mut W, &str)>);
 pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
-    section(w, root, "Shared workspaces");
+    let feedback = panel.feedback();
+    if panel.page_status.get().is_none() {
+        section(w, root, "Shared workspaces");
+    }
     let host = field(w, root, "Host Organ (empty for local)", "", 128);
     let username = field(w, root, "Username", "", 256);
     let password = secret(w, root, "Password");
@@ -128,7 +131,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
         r#"{"elements":[],"areas":{}}"#,
         262144,
     );
-    super::policy::controls(w, root, policy, true, panel.status);
+    super::policy::controls(w, root, policy, true, feedback);
     let p = panel.clone();
     button(w, root, "Capture current local workspace", move |w| {
         p.call(w, Request::Workspace(Command::Capture), move |w, v| {
@@ -151,14 +154,14 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             if matches!(op, "create" | "validate_import" | "publish") {
                 v["name"] = json!(value(w, new_name));
                 let Ok(policy) = serde_json::from_str(&value(w, policy)) else {
-                    w.set(p.status, "Enter a valid sharing policy".into());
+                    w.set(feedback, "Enter a valid sharing policy".into());
                     return;
                 };
                 v["policy"] = policy;
             }
             if matches!(op, "validate_import" | "publish") {
                 let Ok(layout) = serde_json::from_str(&value(w, layout)) else {
-                    w.set(p.status, "Enter a valid workspace layout".into());
+                    w.set(feedback, "Enter a valid workspace layout".into());
                     return;
                 };
                 v["layout"] = layout;
@@ -167,7 +170,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
             proof["operation"] = Value::Null;
             if op == "publish" && w.get(validated) != Some((host.clone(), proof.clone())) {
                 w.set(
-                    p.status,
+                    feedback,
                     "Validate this host, layout and policy first".into(),
                 );
                 return;
@@ -202,7 +205,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     let p = panel.clone();
     button(w, root, "Read remote Protein", move |w| {
         let Ok(query) = serde_json::from_str(&value(w, query)) else {
-            w.set(p.status, "Enter a valid Protein".into());
+            w.set(feedback, "Enter a valid Protein".into());
             return;
         };
         let host = w.get(destination);
@@ -248,7 +251,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 };w.set_field_text(change,&pretty(&change_value));
             });
         }
-        replica::editor(w,root,target_id,change,p.status);
+        replica::editor(w,root,target_id,change,feedback);
         let live_revision=w.signal(0_i64);let draft_base=w.signal(None::<i64>);
         let target=host.clone();let ws=workspace.clone();let watcher=p.clone();
         w.effect(move|w|{let permitted=w.get(permitted);let cmd=Command::Follow{host:target.clone(),workspace:ws.clone(),permitted};
@@ -264,14 +267,14 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 let mut target=host.clone();let base=w.get(draft_base).unwrap_or_else(||w.get(revision));let mut v=json!({"operation":op,"workspace":workspace});
                 match op{
                     "inspect"=>v["permitted_view"]=json!(w.get(permitted)),"history"=>v["before"]=json!(Some(value(w,proposal)).filter(|s|!s.is_empty())),
-                    "preview"|"propose"|"save_draft"=>{let parsed=match serde_json::from_str(&value(w,change)){Ok(v)=>v,Err(e)=>{w.set(p.status,e.to_string().into());return;}};v["change"]=parsed;w.set(draft_base,Some(base));
-                        if op=="propose"{if w.get(reviewed)!=Some((base,v["change"].clone())){w.set(p.status,"Preview this revision and change before submitting".into());return;}v["base_revision"]=json!(base);}
+                    "preview"|"propose"|"save_draft"=>{let parsed=match serde_json::from_str(&value(w,change)){Ok(v)=>v,Err(e)=>{w.set(feedback,e.to_string().into());return;}};v["change"]=parsed;w.set(draft_base,Some(base));
+                        if op=="propose"{if w.get(reviewed)!=Some((base,v["change"].clone())){w.set(feedback,"Preview this revision and change before submitting".into());return;}v["base_revision"]=json!(base);}
                         if op=="save_draft"{v["base_revision"]=json!(base);v["host"]=json!(Some(target.clone()).filter(|s|!s.is_empty()));target.clear();}
                     }
                     "preview_policy"=>{let Ok(parsed)=serde_json::from_str(&value(w,policy))else{return;};v["policy"]=parsed;}
                     "preview_proposal"=>v["proposal"]=json!(value(w,proposal)),
                     "approve"|"reject"=>{let uid=value(w,proposal);let revision=w.get(revision);
-                        if w.get(reviewed_proposal)!=Some((uid.clone(),revision)){w.set(p.status,"Review this proposal at the current host revision first".into());return;}
+                        if w.get(reviewed_proposal)!=Some((uid.clone(),revision)){w.set(feedback,"Review this proposal at the current host revision first".into());return;}
                         v["operation"]=json!("review");v["proposal"]=json!(uid);v["expected_revision"]=json!(revision);v["approve"]=json!(op=="approve");}
                     "delete"=>{if !w.get(confirm){return;}v["expected_revision"]=json!(base);}
                     _=>{}

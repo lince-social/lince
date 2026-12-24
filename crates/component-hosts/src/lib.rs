@@ -168,7 +168,10 @@ pub struct InfluenceReport(pub Rc<ForCanvas>);
 pub struct RecordSourceCard(pub Rc<ForRecord>);
 
 #[derive(Clone)]
-pub struct SyncActivity(pub Rc<ForPage>);
+pub struct SyncActivity {
+    pub activity: Rc<ForPage>,
+    pub settings: Rc<ForPage>,
+}
 
 #[derive(Clone)]
 pub struct SyncSources(pub Rc<ForPage>);

@@ -182,13 +182,37 @@ async fn signed_query(cell: &CellRuntime, q: Value) -> Result<Vec<Value>, String
         .await
         .map_err(strerr)
 }
-async fn config(cell: &CellRuntime) -> Result<Value, String> {
-    Ok(query(cell,json!({"source":"record","where":[{"slug_eq":"local-organ"}],"fields":["uid","extension"],"include":{"extension":{"namespace":"lince.file_sync"}}})).await?.into_iter().next().unwrap_or_default()["extension"].clone())
+async fn local_folder(cell: &CellRuntime) -> Result<Value, String> {
+    let Some(organ) = store::organs::local(&cell.engine.store.pool)
+        .await
+        .map_err(strerr)?
+    else {
+        return Ok(Value::Null);
+    };
+    let mut cfg =
+        store::records::get_extension(&cell.engine.store.pool, &organ.uid, "lince.file_sync")
+            .await
+            .map_err(strerr)?
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+    if cfg["enabled"] == true {
+        cfg["checked"] = json!(cell.engine.file_sync_has_ticked(&organ.uid));
+        cfg["conflicts"] = json!(cell.engine.file_sync_conflicts(&organ.uid));
+    }
+    Ok(cfg)
+}
+
+fn fresh_origin() -> String {
+    let id = nucleus::new_uid("sync");
+    id.replace('_', "-").to_ascii_lowercase()
 }
 async fn snapshot(cell: &CellRuntime, page: Page, practice: bool) -> Result<Value, String> {
     Ok(match page {
         Page::Directory => {
-            json!({"config":config(cell).await?,"proteins":query(cell,json!({"source":"record","where":[{"kind_eq":"protein"},{"quantity_gt":"0"}],"fields":["uid","head"],"order":[{"asc":"head"}]})).await?,"directories":cell.engine.directory_sync_statuses().await.map_err(strerr)?})
+            let config = local_folder(cell).await?;
+            let directories = cell.engine.directory_sync_statuses().await.map_err(strerr)?;
+            let proteins = query(cell, json!({"source":"record","where":[{"kind_eq":"protein"},{"quantity_gt":"0"}],"fields":["uid","head"],"order":[{"asc":"head"}]})).await?;
+            json!({ "config": config, "proteins": proteins, "directories": directories })
         }
         Page::Offers => act(cell, Action::PendingOffers).await?,
         Page::Files => {
@@ -468,7 +492,8 @@ async fn directories(cell: &CellRuntime, cmd: ui::directory::Command) -> Result<
             format: f,
             interval,
         } => {
-            let cfg = config(cell).await?;
+            let cfg = local_folder(cell).await?;
+            let enabled = cfg["enabled"] == true || cfg["path"].as_str().is_none_or(str::is_empty);
             let path = match folder {
                 Some(g) => path(g)?,
                 None => cfg["path"]
@@ -482,7 +507,7 @@ async fn directories(cell: &CellRuntime, cmd: ui::directory::Command) -> Result<
                     protein,
                     path,
                     format: format(&f)?,
-                    enabled: true,
+                    enabled,
                     interval_secs: Some(interval_secs(&interval)?),
                 },
             )
@@ -516,7 +541,7 @@ async fn directories(cell: &CellRuntime, cmd: ui::directory::Command) -> Result<
             Request::Save {
                 settings: DirectorySync {
                     uid: if create && uid.is_empty() {
-                        nucleus::new_uid("r")
+                        fresh_origin()
                     } else {
                         uid
                     },
@@ -529,6 +554,21 @@ async fn directories(cell: &CellRuntime, cmd: ui::directory::Command) -> Result<
                 },
                 create,
             }
+        }
+        Remove(uid) if uid == nucleus::sync::PERSONAL_FILE_ORIGIN => {
+            let organ = store::organs::local(&cell.engine.store.pool)
+                .await
+                .map_err(strerr)?
+                .ok_or("Local Organ is unavailable")?;
+            return act(
+                cell,
+                Action::SetExtension {
+                    target: organ.uid,
+                    namespace: "lince.file_sync".into(),
+                    fds: json!({"enabled":false}),
+                },
+            )
+            .await;
         }
         Remove(uid) => Request::Remove { uid },
         SetEnabled { uid, enabled } => Request::SetEnabled { uid, enabled },
@@ -613,6 +653,81 @@ async fn blobs(cell: &CellRuntime, cmd: ui::blobs::Command) -> Result<Value, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn folder_commands_round_trip_through_the_castle_snapshot() {
+        use ui::directory::Command::*;
+        let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+        store::organs::ensure_local(&engine.store.pool, "http://local")
+            .await
+            .unwrap();
+        let cell = CellRuntime {
+            store: engine.store.clone(),
+            engine,
+            speech: None,
+            lanes: Default::default(),
+            wire: Default::default(),
+            commands: Default::default(),
+            information: None,
+            fiote: None,
+        };
+        let grant = |dir: &tempfile::TempDir| {
+            cell.engine
+                .file_grants
+                .mint(
+                    dir.path(),
+                    Mode::ReadWrite,
+                    Scope::Folder,
+                    engine::file_grants::Origin::Picked,
+                    false,
+                )
+                .unwrap()
+                .source("")
+        };
+        let personal = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let file = personal.path().join("note.md");
+        std::fs::write(&file, "keep").unwrap();
+        let configure = |folder, seconds: &str| Save {
+            folder,
+            protein: String::new(),
+            format: "markdown".into(),
+            interval: seconds.into(),
+        };
+        directories(&cell, configure(Some(grant(&personal)), "11"))
+            .await
+            .unwrap();
+        directories(&cell, Enable(false)).await.unwrap();
+        directories(&cell, configure(None, "29")).await.unwrap();
+        directories(
+            &cell,
+            Binding {
+                uid: String::new(),
+                create: true,
+                name: "Trails".into(),
+                folder: Some(grant(&project)),
+                protein: None,
+                format: "lingua".into(),
+                enabled: true,
+                interval: "5".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let data = snapshot(&cell, Page::Directory, false).await.unwrap();
+        assert_eq!(data["config"]["enabled"], false);
+        assert_eq!(data["config"]["interval_secs"], 29);
+        let uid = data["directories"][0]["settings"]["uid"].as_str().unwrap();
+        assert!(nucleus::sync::valid_file_origin(uid));
+        directories(&cell, Remove("personal".into())).await.unwrap();
+        let data = snapshot(&cell, Page::Directory, false).await.unwrap();
+        assert!(data["config"]["path"].is_null());
+        assert_eq!(data["directories"][0]["settings"]["uid"], uid);
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "keep");
+        directories(&cell, Remove(uid.into())).await.unwrap();
+        let data = snapshot(&cell, Page::Directory, false).await.unwrap();
+        assert_eq!(data["directories"], json!([]));
+    }
+
     #[test]
     fn a_page_at_rest_reads_again_only_while_it_changes_on_its_own() {
         let at = |page, data: Value| poll(page, &data);

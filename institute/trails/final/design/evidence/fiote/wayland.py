@@ -209,7 +209,7 @@ for_window [app_id="(?i).*chrom.*"] floating enable
         check_copy("Copy from the store", lambda data: data == b"fiote")
         title = ("grim", "-g", "539,164 112x28", "-t", "ppm", "-")
         background = run(*title)
-        click(162, 301)
+        click(162, 343)
         wait_for("Fiote Castle", lambda: run(*title) != background, timeout=30)
         time.sleep(0.3)
         click(370, 79)  # Done editing

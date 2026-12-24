@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,26 @@ import verify
 
 
 class DrawingTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux MCP socket paths")
+    def test_long_temporary_root_still_allows_a_private_pairing_socket(self):
+        def bind_pairing(args, home):
+            self.assertEqual(home.stat().st_mode & 0o077, 0)
+            directory = home / "RUNTIME_DIR" / f"lince-ui-{os.geteuid()}"
+            directory.mkdir(parents=True, mode=0o700)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+                listener.bind(str(directory / ("mcp_" + "a" * 26 + ".sock")))
+            return []
+
+        with tempfile.TemporaryDirectory() as root:
+            nested = Path(root) / ("long-" * 20)
+            nested.mkdir()
+            argv = ["verify.py", sys.executable, "--agent", sys.executable, "--out", root]
+            with patch.object(tempfile, "tempdir", str(nested)), patch.object(sys, "argv", argv), \
+                    patch.object(verify, "verify", side_effect=bind_pairing) as drive:
+                self.assertEqual(verify.main(), 0)
+                drive.assert_called_once()
+                self.assertFalse(drive.call_args.args[1].exists())
+
     def test_generated_voice_checks_match_the_four_rendered_presets(self):
         # Use the mounted button measurements independently of the generator's
         # formula. Exercise the actual case generation before starting a driver.

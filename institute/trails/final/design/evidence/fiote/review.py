@@ -193,6 +193,7 @@ key Tab
 expect field "Message" in "Fiote Castle" focused
 expect field "Message" in "Fiote Castle" value "Keep this draft"
 expect button "To" in "Fiote Castle" value "Lince Fiote"
+wait rest
 snapshot "returned"
 ''')
 chat = insert(chat, 'wait for button "Thread 1*" in "Fiote Castle"', narrow)

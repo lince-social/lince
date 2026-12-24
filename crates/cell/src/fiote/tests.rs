@@ -1747,6 +1747,19 @@ async fn rows(host: &Host, thread: &str) -> Vec<store::records::RecordRow> {
         .unwrap()
 }
 
+async fn single_reply_to(host: &Host, input: &str) -> String {
+    let pool = &host.engine.store.pool;
+    let reply_to = store::concepts::resolve(pool, "reply-to")
+        .await
+        .unwrap()
+        .expect("Missing reply relation");
+    let replies = store::assertions::subjects_pointing_to(pool, &reply_to, input)
+        .await
+        .unwrap();
+    assert_eq!(replies.len(), 1, "Expected one direct reply to the input");
+    replies[0].body.to_string()
+}
+
 fn local(host: &Arc<Host>) -> Session {
     Session::local(host.engine.clone(), Arc::new(LaneHub::new()), "test").with_fiote(host.clone())
 }
@@ -2357,16 +2370,20 @@ async fn a_thread_turn_uses_native_tools_and_saves_its_result_as_a_message() {
         target: target.clone(),
     }));
     let result = local(&host).handle(send(&thread, "Update the task")).await;
-    assert!(matches!(result[0], ServerMessage::ActionOk { .. }));
+    let ServerMessage::ActionOk {
+        created: Some(input),
+        ..
+    } = &result[0]
+    else {
+        panic!("Missing input message");
+    };
     wait(&host).await;
     let record = host.record(&target).await.unwrap();
     assert_eq!(record.body, "Updated by Fiote");
     assert_eq!(record.quantity.to_string(), "-3");
-    assert!(
-        rows(&host, &thread)
-            .await
-            .iter()
-            .any(|row| row.body == "Updated the task description and quantity.")
+    assert_eq!(
+        single_reply_to(&host, input).await,
+        "Updated the task description and quantity."
     );
 }
 
@@ -2523,8 +2540,16 @@ async fn shutdown_is_distinct_from_stopping_a_reply_by_hand() {
     session.handle(send(&thread, "hello")).await;
     host.stop_all().await;
     let messages = rows(&host, &thread).await;
-    assert!(messages.iter().any(|row| row.body.contains("interrupted when the Cell stopped")));
-    assert!(!messages.iter().any(|row| row.body.contains("Stopped by you")));
+    assert!(
+        messages
+            .iter()
+            .any(|row| row.body.contains("interrupted when the Cell stopped"))
+    );
+    assert!(
+        !messages
+            .iter()
+            .any(|row| row.body.contains("Stopped by you"))
+    );
 }
 
 #[tokio::test]

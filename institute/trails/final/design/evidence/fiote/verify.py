@@ -234,7 +234,8 @@ def main():
                 parser.error(f"Expected an executable at {path}")
         args.binary = args.binary.resolve()
         try:
-            with tempfile.TemporaryDirectory(prefix="fiote-") as folder:
+            parent = "/tmp" if sys.platform == "linux" else None
+            with tempfile.TemporaryDirectory(prefix="fiote-", dir=parent) as folder:
                 errors.extend(verify(args, Path(folder)))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             errors.append(f"Verification interrupted ({error})")
